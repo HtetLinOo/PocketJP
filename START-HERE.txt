@@ -10,7 +10,7 @@ npm run preview
 ၃။ out/demo-preview.mp4 ကို ဖွင့်ကြည့်ပါ။ နမူနာမှာ အသံမပါပါ။
 ၄။ ကိုယ့်အပုဒ်အတွက် VS Code ရဲ့ Codex မှာ အောက်ကစာကို ကူးထည့်ပါ။
 
-Read .agents/skills/pocketjp-video/SKILL.md and follow it for this project.
+Follow AGENTS.md and .agents/skills/pocketjp-video/SKILL.md. I will render and review the videos myself.
 Create an episode called japan-rail-01.
 Topic: ဂျပန်ကျည်ဆန်ရထားရဲ့ ရှေ့ခေါင်းက ဘာကြောင့် ဒီလောက်ရှည်တာလဲ။
 Use conversational Burmese. Target 60–75 seconds in portrait 9:16.
