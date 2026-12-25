@@ -1,20 +1,37 @@
-Pocket JP Studio  |  Windows + VS Code
+PocketJP Studio  |  ၂၀၂၆ ဒီဇင်ဘာ ၂၇ မှစပြီး သုံးမယ့်ပုံစံ
 
-၁။ ZIP ကို Extract All လုပ်ပါ။ VS Code မှာ package.json ပါတဲ့ PocketJP-Studio folder ကို ဖွင့်ပါ။
-၂။ Node.js LTS ထည့်ပြီးသားဆိုရင် Terminal မှာ တစ်ကြောင်းချင်း run ပါ။
+၁။ ဖုန်းကနေ ChatGPT ကို ဒီလိုပို့ပါ။
 
-npm ci
-npm run check
-npm run preview
+PocketJP အတွက် ဒီသတင်းကို ရွေးတယ်။ [သတင်းလင့်ခ်]
 
-၃။ out/demo-preview.mp4 ကို ဖွင့်ကြည့်ပါ။ နမူနာမှာ အသံမပါပါ။
-၄။ ကိုယ့်အပုဒ်အတွက် VS Code ရဲ့ Codex မှာ အောက်ကစာကို ကူးထည့်ပါ။
+ဒါမှမဟုတ်
 
-Follow AGENTS.md and .agents/skills/pocketjp-video/SKILL.md. I will render and review the videos myself.
-Create an episode called japan-rail-01.
-Topic: ဂျပန်ကျည်ဆန်ရထားရဲ့ ရှေ့ခေါင်းက ဘာကြောင့် ဒီလောက်ရှည်တာလဲ။
-Use conversational Burmese. Target 60–75 seconds in portrait 9:16.
-Research first. Give me the evidence, source links and proposed hook in Burmese and pause.
-Wait for my approval at each stage. No captions, background music or paid services.
+PocketJP အတွက် ဒီနေ့ မနက်စာရင်းက နံပါတ် ၂ ကို ယူမယ်။
 
-၅။ ကိုယ်တိုင်အသံသွင်းနည်းနဲ့ အသံဖိုင်ချိတ်နည်းကို README.md မှာ ဖတ်ပါ။
+၂။ သတင်းရင်းမြစ်၊ မြန်မာလို ဖတ်စရာစာသား၊ အသံထွက်နဲ့ အခန်းအစီအစဉ်ကို ကြည့်ပါ။
+ပြင်ချင်တာရှိရင် ပြောပါ။ အဆင်ပြေရင် ကိုယ်တိုင်အသံသွင်းပြီး ဒီ chat မှာ MP3၊ M4A သို့မဟုတ် WAV ဖိုင် ပို့ပါ။
+
+၃။ ပုံ၊ နောက်ခံ၊ လှုပ်ရှားမှု၊ အသံနဲ့အချိန်ကိုက်တည်းဖြတ်တာ၊ တင်ဖို့စာသားနဲ့ GitHub update ကို ChatGPT က ပြင်ဆင်ပေးမယ်။
+ပုံတွေ ကိုယ်တိုင်ရှာဖို့ မလိုပါ။ အသံဖိုင်ကို GitHub ပေါ် အလိုအလျောက် မတင်ပါ။
+
+၄။ GitHub update ပြီးမှ Laptop မှာ main branch ရှိတဲ့ project folder ထဲက PowerShell ကိုဖွင့်ပါ။
+အောက်က command တွေက နမူနာပါ။ တကယ်ထုတ်တဲ့အခါ ChatGPT ပေးတဲ့ အပိုင်းနာမည်နဲ့ ဖိုင်လမ်းကြောင်းကို သုံးပါ။
+
+git pull --ff-only origin main
+
+ပထမဆုံးသုံးရင် Node.js LTS နဲ့ Git ထည့်ထားပါ။ Dependencies မရှိသေးရင် npm ci ကို တစ်ခါ run ပါ။
+ဥပမာ M4A သုံးရင် မူရင်းအသံဖိုင်ကို public/audio/local-jp-20261227-rail.m4a နာမည်နဲ့ Laptop မှာ သိမ်းပါ။
+အသံဖိုင်အမျိုးအစားကို နာမည်ပြောင်းရုံနဲ့ မပြောင်းပါနဲ့။
+
+npm run preview -- jp-20261227-rail
+
+out/jp-20261227-rail-preview.mp4 ကိုဖွင့်ပြီး အသံ၊ ပုံ၊ စာတန်းနဲ့ နောက်ဆုံးအခန်းကို စစ်ပါ။
+ပြင်ချင်ရင် အချိန်နဲ့ ပြင်ရမယ့်အချက်ကို chat မှာ ပြောပါ။ ပြင်ပြီးတိုင်း ပြန်ဆွဲယူပြီး Preview ပြန်ထုတ်ပါ။
+
+၅။ Preview စိတ်ကြိုက်ဖြစ်မှ ဒီ command ကို run ပါ။
+
+npm run final -- jp-20261227-rail --approved
+
+out/jp-20261227-rail-final.mp4 နဲ့ episodes/jp-20261227-rail/social.md ထဲက သက်ဆိုင်ရာစာသားကို သုံးပြီး ကိုယ်တိုင်တင်ပါ။
+
+GitHub မသုံးဘဲ ZIP နဲ့ စမ်းချင်ရင် README.md ထဲက demo နည်းလမ်းကို ကြည့်ပါ။

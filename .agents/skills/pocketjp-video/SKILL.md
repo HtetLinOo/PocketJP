@@ -1,24 +1,32 @@
 ---
 name: pocketjp-video
-description: Research, write, narrate and prepare original Burmese explainers for Pocket JP in this Remotion and Three.js project. Use for a new episode, revisions, narration, a proof or an approved master.
+description: Prepare a Burmese PocketJP news short from a selected story, create visuals and animation, sync the user's narration, and hand off for manual rendering.
 ---
 
-Work inside this repository. Discuss decisions in natural conversational Burmese. Respect the user's latest directions, including which review stages they want. Keep unrelated projects untouched. Never post or purchase services on the user's behalf.
+Follow AGENTS.md. Work in conversational Burmese. The user picks the news, records the voice, reviews the local render and posts it. Keep changes scoped to the episode. Use the latest user request for review preferences. Never assume approval, purchase services or post on a social platform.
 
-## Open an episode
-Follow the manual rendering defaults in AGENTS.md. Read only the relevant episode files and sections of README.md or src/index.jsx. For revisions, resume at the affected step. Create a new folder with npm run new -- <slug> only if it does not exist. The generated shot is just a placeholder. Keep a short STATUS.md recording decisions, user approvals, open issues and the next action. Never infer approval from a missing response. Use portrait 9:16 by default. Switch to landscape for a long-form YouTube request.
+## 1. Selected story
 
-## Review 1 — research
-Verify the central question with appropriate public sources, prioritizing official records, original datasets, museums and academic work. Record URLs, titles, dates, the claims each supports and uncertainties in research.md. Distinguish fiction from verified events. Flag disputed figures. If web access is unavailable, explain which details need verification. Show a concise Burmese summary, a proposed opening and the sources. Pause for feedback.
+Accept a link, headline or a numbered item from an identifiable dated edition. Resolve the selection from available context. Clarify only if ambiguous. Choose a unique lowercase slug such as jp-20261227-rail. Default to 9:16. For an existing episode, resume at the affected step and preserve unrelated work. For a new one, use `npm run new -- <slug>` once or apply the same templates from templates/news when working directly on GitHub. Track progress in STATUS.md. The train shot is a placeholder.
 
-## Review 2 — script
-Write original Burmese narration in script.md with a specific opening question, a concrete example and a closing payoff. Label time ranges separately in storyboard.md. Put only the speakable words in narration.txt. Write numbers and Japanese names as they should sound. Give pronunciation options in pronunciation.md. Show the script and wait for approval before producing audio.
+Verify the news against current primary sources and reliable reporting. Record direct links, dates, scope and uncertainties in research.md. Separate proposals from decisions and publication from effective dates. Check earlier editions for duplicates and say what changed. If unverified, explain the gap and stop before scripting unsupported claims.
 
-## Review 3 — sound first
-Prefer the user's recording. For a requested synthetic voice, check the available voices before use. If the user chooses online Edge TTS use the README instructions. Never send private drafts to a speech service without permission. Do not spend money. Check the generated file duration, listen for errors when audio review is available, and provide the audio for the user to hear. Fix mispronunciations before timing animation. Wait for voice approval. Skip for an explicitly silent test.
+## 2. One recording brief
 
-## Review 4 — test cut
-Set episode.json voice to audio/<slug>.mp3 or a supported recording. Build a shot list from actual speech timing in storyboard.md. Use integer frame boundaries and make the total frame count at least ceil(audio duration in seconds times fps). Author original scenes as draw(ctx, {w,h,t,u,shot}) functions in src and register them in the scenes map of src/index.jsx. Use camera projection for depth, measured diagrams and meaningful changes of scale. Block out motion from narration, avoid arbitrary motion or unlicensed assets. Use deterministic frame-based motion. No captions, visible words, music or logos unless requested. Set shot names and durations in episode.json. Run `npm run check -- <slug>` once and address any relevant errors. Leave preview rendering and visual review to the user unless they explicitly request otherwise.
+Prepare the verified summary, links, hook, ready-to-read Burmese narration, readings for tricky Japanese names and a short shot plan together. Keep narration.txt free of directions, headings and timestamps. Use the requested duration or a concise short. Give the user the script for review and ask for the recording. If they request changes, revise before recording. Respect any requested separate review stages.
 
-## Review 5 — manual export
-Follow the handoff in AGENTS.md. Give the user the preview command and the separate final command with their actual episode name. They run the final command only after reviewing and approving the current preview. Any changes to visuals, timing or audio require another preview. Never treat approval alone as a request to render. Preserve the editable episode.
+## 3. Artwork and voice
+
+The assistant creates the necessary images, backgrounds, characters and effects. Use original artwork from image generation for illustrative scenes and code for accurate maps, diagrams, numbers and text. Reuse suitable project assets. Save new art under public/images/<slug>/ and record paths, sources and illustration disclosures in storyboard.md. Label AI reconstructions as illustrations wherever they could be mistaken for real footage. Do not ask the user to source images. If generation is unavailable, use original coded visuals when suitable, or state what remains blocked. No Flow.
+
+Use the user's MP3, WAV or M4A. A recording supplied for this script can be used for timing unless marked as a draft. Never invent duration or words. Inspect the audio and align cues to real speech. If missing, continue independent visual work and request the recording before completing sync. Skip audio only when requested. Keep private recordings off public GitHub by default. Set voice to audio/local-<slug>.<ext> and have the user keep the same recording at public/audio/local-<slug>.<ext> for local rendering. Never commit a recording without specific permission to publish it. Do not use external speech services without consent.
+
+## 4. Build the episode
+
+Replace the demo shot. Implement original, deterministic draw(ctx, {w,h,t,u,shot}) scenes in src and register them in src/index.jsx. Wire in any new images with frame-safe loading. Use existing PocketJP watermark and banner components for branded shorts. Time captions where used. Match integer shot frames to speech boundaries and leave a short hold after the last syllable. Ensure total frames cover ceil(audio seconds × fps). Keep music off unless requested.
+
+Prepare separate copyable YouTube Shorts, TikTok and Facebook captions in social.md with relevant source links and any disclosures. Recheck time-sensitive claims before handoff. Run the lightweight check in AGENTS.md if possible. Verify scene registration, cue bounds and referenced files. If the recording is local only, explain the missing check and give the user the exact local check command. Never fake a check or render.
+
+## 5. GitHub and local review
+
+For an authorized repository update, include code, required publishable assets and episode files. Exclude raw recordings by default, private data, secrets and output video. Verify the changed paths and commit on the target branch. If delivery is blocked, report it rather than claiming a push. Give the manual commands in AGENTS.md with the real slug and output paths. The user reviews timing, branding and the ending, reruns preview after changes, and runs final only after approval. Never render, inspect video frames or post automatically.

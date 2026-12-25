@@ -2,6 +2,10 @@
 
 A small original starter for Burmese animated explainers. Open START-HERE.txt for the Burmese quick start. This project contains one original illustrated train scene, a Remotion timeline, a Three.js perspective camera and a Codex workflow. The scene illustrates a fictional railway vista. It is not a historical reconstruction.
 
+## PocketJP news from your phone
+
+Start with [the Burmese guide](START-HERE.txt). Send the selected story in ChatGPT, review the script and upload your recording for timing. The assistant prepares visuals, animation and platform copy. After the GitHub update, pull the code on your laptop, put the same recording at the exact local path provided, and render from PowerShell. No editor is required. New recordings named `public/audio/local-*` are ignored by Git. This rule does not remove previously tracked files.
+
 ## Windows 11 and VS Code
 
 Extract the ZIP completely. Open the folder with package.json. Use Node.js 22 or 24 LTS and an internet connection for initial downloads. In the VS Code terminal, run each command separately.
@@ -19,7 +23,7 @@ If PowerShell restricts npm.ps1, use npm.cmd in place of npm. No system executio
 
 ## Making a new episode
 
-Paste the prompt in START-HERE.txt into Codex. The workflow lives in .agents/skills/pocketjp-video/SKILL.md. For manual use, start with a unique episode name.
+For manual setup only, use a unique name. The new command copies the [news templates](templates/news) into the episode folder. Skip this step for episodes already delivered through GitHub. The commands below generate and test a placeholder, not the completed story.
 
     npm run new -- tokyo-01
     npm run check -- tokyo-01
