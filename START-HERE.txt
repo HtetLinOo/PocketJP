@@ -1,0 +1,20 @@
+Pocket JP Studio  |  Windows + VS Code
+
+၁။ ZIP ကို Extract All လုပ်ပါ။ VS Code မှာ package.json ပါတဲ့ PocketJP-Studio folder ကို ဖွင့်ပါ။
+၂။ Node.js LTS ထည့်ပြီးသားဆိုရင် Terminal မှာ တစ်ကြောင်းချင်း run ပါ။
+
+npm ci
+npm run check
+npm run preview
+
+၃။ out/demo-preview.mp4 ကို ဖွင့်ကြည့်ပါ။ နမူနာမှာ အသံမပါပါ။
+၄။ ကိုယ့်အပုဒ်အတွက် VS Code ရဲ့ Codex မှာ အောက်ကစာကို ကူးထည့်ပါ။
+
+Read .agents/skills/pocketjp-video/SKILL.md and follow it for this project.
+Create an episode called japan-rail-01.
+Topic: ဂျပန်ကျည်ဆန်ရထားရဲ့ ရှေ့ခေါင်းက ဘာကြောင့် ဒီလောက်ရှည်တာလဲ။
+Use conversational Burmese. Target 60–75 seconds in portrait 9:16.
+Research first. Give me the evidence, source links and proposed hook in Burmese and pause.
+Wait for my approval at each stage. No captions, background music or paid services.
+
+၅။ ကိုယ်တိုင်အသံသွင်းနည်းနဲ့ အသံဖိုင်ချိတ်နည်းကို README.md မှာ ဖတ်ပါ။
