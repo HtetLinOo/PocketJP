@@ -1,3 +1,4 @@
+import {shinjuku1885,ShinjukuPlate} from './shinjuku1885.js';
 import React, {useRef, useLayoutEffect} from 'react';
 import {AbsoluteFill,Audio,Composition,registerRoot,Sequence,staticFile,useCurrentFrame,useVideoConfig} from 'remotion';
 import demo from '../episodes/demo/episode.json';
@@ -7,7 +8,7 @@ import {PocketJPWatermark,PocketJPOutro} from './PocketJPBranding.jsx';
 import newyear from '../episodes/tokyo-newyear-2027/episode.json';
 import {tokyoNight,midnight,routes,yamanote,lastTrains,homeward} from './newyear/scenes.js';
 import {caption,transition} from './newyear/graphics.js';
-const scenes={railway,tokyoNight,midnight,routes,yamanote,lastTrains,homeward};
+const scenes={shinjuku1885,railway,tokyoNight,midnight,routes,yamanote,lastTrains,homeward};
 const Shot=({shot})=>{
   const frame=useCurrentFrame(), ref=useRef(null);
   const {width,height,fps}=useVideoConfig();
@@ -45,7 +46,7 @@ const Film=({shots,voice,captions,branding})=>{
     {shots.map((shot,i)=>{
       const from=offset;offset+=shot.frames;
       return <Sequence key={i} from={from} durationInFrames={shot.frames} name={shot.scene}>
-        <Shot shot={shot}/>
+        {shot.scene==="shinjuku1885" ? <ShinjukuPlate shot={shot}><Shot shot={shot}/></ShinjukuPlate> : <Shot shot={shot}/>}
       </Sequence>;
     })}
     {branding?.banner && <PocketJPOutro banner={branding.banner}/>}
