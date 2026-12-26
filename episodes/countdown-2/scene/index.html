@@ -18,6 +18,7 @@ import {railwayView} from './rail/train.js';
 import {clock} from './clock.js';
 const DURATION = clock.at(-1)[0];
 function storyTime(t){
+  if(t>=DURATION)return clock.at(-1)[1];
   const i=Math.max(1,clock.findIndex(([s])=>s>=t));
   const [a,from]=clock[i-1], [b,to]=clock[i];
   return lerp(from,to,clamp((t-a)/(b-a)));
@@ -28,10 +29,12 @@ const art=new Image();
 art.src=new URL('../../../../images/countdown-2/bay.jpg',location.href);
 await art.decode();
 await document.fonts.ready;
+const chapterNames=['Tokyo rail recap','Tokyo Bay','Shibuya','Odaiba','Yokohama','Share','New Year'];
+const chapterTimes=[0,6,11,22,35,48,51.5,54].map(mark=>clock.find(([,cue])=>cue===mark)[0]);
 const stage=new ExplainerStage({
   id:"metro-line-growth", title:document.title, bg:night, duration:DURATION, fps:30,
-  chapters:['Tokyo rail recap','Tokyo Bay','Shibuya','Odaiba','Yokohama','Share','New Year'].map((title,i)=>({
-    title,start:clock[i][0],end:clock[i+1][0]
+  chapters:chapterNames.map((title,i)=>({
+    title,start:chapterTimes[i],end:chapterTimes[i+1]
   }))
 });
 const pins=[[214,549],[733,708],[232,1100]];
@@ -206,7 +209,7 @@ function skyline(c,city,age){
   c.restore();
 }
 
-// Authored reading times, independent of any private recording.
+// Key the artwork to the spoken take through the frame anchors in clock.js.
 const cues=[
   [0,-2,'NEW YEAR’S EVE','TOKYO','တိုကျိုနဲ့ အနီးတဝိုက်မှာ','နေထိုင်ကြတဲ့သူတွေအတွက်'],
   [2.5,-2,'PART 01   /   RECAP','TOKYO','အရင်ဗီဒီယိုမှာ နှစ်သစ်ကူးည','ရထားသတင်းလေး ပြောပြခဲ့ပါတယ်။'],

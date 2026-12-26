@@ -46,7 +46,7 @@ const Overlay=({shots,captions})=>{
   },[frame,width,height,captions,shots]);
   return <canvas width={width} height={height} ref={ref} style={{position:'absolute',inset:0}}/>;
 };
-const Film=({shots,voice,captions,branding})=>{
+const Film=({shots,voice,voiceTrimBefore,voiceVolume,captions,branding})=>{
   let offset=0;
   return <AbsoluteFill style={{backgroundColor:'#192f40'}}>
     {shots.map((shot,i)=>{
@@ -58,7 +58,7 @@ const Film=({shots,voice,captions,branding})=>{
     {branding?.banner && <PocketJPOutro banner={branding.banner}/>}
     {captions && <Overlay shots={shots} captions={captions}/>}
     {branding?.logo && <PocketJPWatermark logo={branding.logo}/>}
-    {voice && <Audio src={staticFile(voice)}/>}
+    {voice && <Audio src={staticFile(voice)} trimBefore={voiceTrimBefore} volume={voiceVolume}/>}
   </AbsoluteFill>;
 };
 const meta=({props:p})=>{
