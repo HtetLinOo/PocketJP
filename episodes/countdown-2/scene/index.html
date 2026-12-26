@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PocketJP • Countdown 02</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { CatmullRomCurve3, Vector3 } from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, lerp, smoothstep, createRng, Easing } from "/core/runtime/motion.js";
+
+
+import {clock} from './clock.js';
+const DURATION = clock.at(-1)[0];
+function storyTime(t){
+  const i=Math.max(1,clock.findIndex(([s])=>s>=t));
+  const [a,from]=clock[i-1], [b,to]=clock[i];
+  return lerp(from,to,clamp((t-a)/(b-a)));
+}
+const night='#051331', frost='#ecf7ff', gold='#ffdb74', mint='#5ff7e6', coral='#ff927f';
+const colors=[coral,mint,gold], names=['SHIBUYA','ODAIBA','YOKOHAMA'];
+const art=new Image();
+art.src=new URL('../../../../images/countdown-2/bay.jpg',location.href);
+await art.decode();
+await document.fonts.ready;
+const stage=new ExplainerStage({
+  id:"metro-line-growth", title:document.title, bg:night, duration:DURATION, fps:30,
+  chapters:[{start:0,end:6,title:'Night Flowers'},{start:6,end:11,title:'Tokyo Bay'},
+    {start:11,end:23,title:'Shibuya'},{start:23,end:39,title:'Odaiba'},{start:39,end:54,title:'Yokohama'}]
+});
+const pins=[[214,549],[733,708],[232,1100]];
+// Draw order only. No transit services or distances are implied.
+const SECTIONS=[
+  [mint,6.65,7.98,pins[0],[423,556],[546,673],pins[1]],
+  [gold,8.05,9.58,pins[1],[565,829],[353,918],pins[2]]
+];
+
+function pointOn(path, d) {
+  let lo = 0, hi = path.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo], b = path[hi], u = clamp((d - a.d) / (b.d - a.d));
+  return { x: lerp(a.x,b.x,u), y: lerp(a.y,b.y,u), index: lo };
+}
+
+function measure([color, start, end, ...points]) {
+  const curve = new CatmullRomCurve3(points.map(([x,y]) => new Vector3(x,y,0)), false, "centripetal");
+  const path = [], stops = [0];
+  let d = 0;
+  for (let i = 1; i < points.length; i++) {
+    const samples = Math.ceil(curve.points[i-1].distanceTo(curve.points[i]) / 2);
+    for (let k = i === 1 ? 0 : 1; k <= samples; k++) {
+      const {x,y} = curve.getPoint((i-1 + k/samples) / (points.length-1));
+      const prev = path.at(-1);
+      if (prev) d += Math.hypot(x-prev.x, y-prev.y);
+      path.push({x,y,d});
+    }
+  }
+  stops.push(d);
+  return {color,start,end,path,stops,length:d};
+}
+const tracks=SECTIONS.map(measure);
+function built(track,t) {
+  const {start,end,length,stops} = track;
+  if (t >= end) return length;
+  if (t <= start) return 0;
+  const d = length * (t-start)/(end-start);
+  const i = stops.findIndex(stop => stop > d);
+  const a = stops[i-1], b = stops[i];
+  // A short deceleration on approach, with no dwell or jump in the counter.
+  const u = (d-a)/(b-a);
+  return lerp(a,b,lerp(u, smoothstep(0,1,u), 0.36));
+}
+
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+
+function ring(c,x,y,r,color,age,duration) {
+  if (age < 0 || age >= duration) return;
+  const u = age/duration;
+  c.save();
+  c.globalAlpha = 0.74*(1-u)**2;
+  disc(c,x,y,r*(1.1+2.8*Easing.easeOutQuad(u)),null,color,r*0.35*(1-0.65*u));
+  c.restore();
+}
+
+
+const family='Arial, "Myanmar Text", "Noto Sans Myanmar", "Pyidaungsu", sans-serif';
+function type(c,s,x,y,size,color,width=846,align='center',weight=700){
+  c.font=weight+' '+size+'px '+family;
+  c.textAlign=align; c.textBaseline='middle'; c.fillStyle=color;
+  c.fillText(s,x,y,width);
+}
+function path(c,pts,color,width){
+  c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';
+  c.beginPath();for(const p of pts)c.lineTo(p[0],p[1]);c.stroke();
+}
+function network(c,t){
+  c.fillStyle='#072953';c.fillRect(0,0,1080,1920);
+  const coast=new Path2D('M0 0 H1080 V520 L930 532 810 618 780 589 655 664 612 615 537 671 571 734 478 790 441 768 345 892 391 927 294 1044 343 1105 267 1234 199 1200 262 1320 0 1510Z');
+  c.fillStyle='#17395d';c.fill(coast);c.strokeStyle='#4382a4';c.lineWidth=3;c.stroke(coast);
+  c.save();c.clip(coast);c.rotate(-.29);
+  for(let i=-500;i<1400;i+=49){
+    path(c,[[i,0],[i,1700]],'#294967',i%7===0?5:2);
+    path(c,[[-600,i],[1160,i]],'#294967',2);
+  }
+  c.restore();
+  type(c,'T O K Y O   B A Y',718,1024,28,'#84b2d3',355);
+  type(c,'SCHEMATIC   /   NOT A TRAIN ROUTE',503,1228,24,'#a0c8e6');
+  for(const track of tracks){
+    const tip=pointOn(track.path,built(track,t));
+    const pts=track.path.slice(0,tip.index+1).map(p=>[p.x,p.y]);
+    pts.push([tip.x,tip.y]);
+    path(c,pts,night,28);path(c,pts,track.color,13);
+    if(t>=track.start && t<=track.end)disc(c,tip.x,tip.y,15,'white',track.color,7);
+  }
+  pins.forEach(([x,y],i)=>{
+    const age=t-[6.1,7.98,9.58][i];if(age<0)return;
+    ring(c,x,y,31,colors[i],age,1.45);ring(c,x,y,31,colors[i],age-.29,1.45);
+    disc(c,x,y,32,'white',colors[i],10);
+    type(c,String(i+1),x,y+2,34,night);
+    type(c,names[i],i===1?x:x+58,i===1?y+88:y,52,'white',400,i===1?'center':'left');
+  });
+}
+
+// Project radial shells with drag, depth, gravity and fading ember trails.
+const rng=createRng(2027);
+const sparks=Array.from({length:120},(_,i)=>{
+  const z=1-2*(i+.5)/120, a=2.399963*i, v=(350+rng()*120)*Math.sqrt(1-z*z);
+  return [v*Math.cos(a),v*Math.sin(a),z,1.25+rng()*.86];
+});
+function shell(c,x,y,t,color,scale){
+  if(t<-.48||t>2.15)return;
+  c.save();c.translate(x,y);c.scale(scale,scale);c.globalCompositeOperation='lighter';
+  if(t<0){
+    const h=1850*t*t;
+    path(c,[[0,h],[0,h+72]],color,3);disc(c,0,h,6,'white');c.restore();return;
+  }
+  const glow=c.createRadialGradient(0,0,0,0,0,255);
+  glow.addColorStop(0,color);glow.addColorStop(1,'transparent');
+  c.globalAlpha=.46*Math.exp(-3*t);c.fillStyle=glow;c.fillRect(-255,-255,510,510);
+  for(const [vx,vy,z,life] of sparks){
+    if(t>life)continue;
+    const pos=u=>{
+      const d=(1-Math.exp(-1.65*u))/1.65, k=1/(1-.21*z*d);
+      return [(vx*d+14*u*u)*k,(vy*d+54*u*u)*k];
+    };
+    const p=pos(t);
+    c.globalAlpha=Math.min(1,(life-t)*1.4);
+    path(c,[pos(Math.max(0,t-.16)),p],color,2.6+z);
+    disc(c,...p,2.5+z,'#ffffdf');
+  }
+  c.restore();
+}
+function drones(c,t){
+  // Lights drift from a wave into four numerals above the bridge.
+  const digits=['111001001111100100111','111101101101101101111','111001001111100100111','111001001010010010010'];
+  const u=smoothstep(.1,3.4,t);
+  c.save();c.shadowBlur=16;c.shadowColor=mint;
+  digits.forEach((glyph,i)=>[...glyph].forEach((bit,k)=>{
+    if(bit==='0')return;
+    const x=232+i*170+(k%3)*42;
+    const y=lerp(550+76*Math.sin(x*.009+t+k*.35),436+Math.floor(k/3)*39,u);
+    disc(c,x,y+5*Math.sin(t*1.45+x*.008),7, i%2?gold:mint);
+  }));
+  c.restore();
+}
+function skyline(c,city,age){
+  const x=[3,595,1186][city];
+  c.drawImage(art,x,0,584,887,0,0,1080,1640);
+  if(city===0){
+    // Schematic tape across the plinth, not an image of the real barrier.
+    const u=smoothstep(5.35,6.1,age);
+    if(u>0){
+      c.save();c.translate(0,1032);c.rotate(-.077);
+      c.beginPath();c.rect(0,0,1100*u,56);c.clip();
+      c.fillStyle=gold;c.fillRect(0,0,1100,56);
+      for(let i=0;i<1200;i+=100)path(c,[[i,0],[i-47,56]],night,32);
+      c.restore();
+    }
+    return;
+  }
+  if(city===1) drones(c,age);
+  const t=(age+(city===2 ? .38 : 0))%4.3;
+  shell(c,city===2?570:270,city===2?454:327,t-.14,gold,.94);
+  shell(c,830,city===2?574:366,t-1.38,coral,.61);
+  shell(c,city===2?430:535,city===2?570:310,t-2.69,mint,.67);
+  c.save();c.globalCompositeOperation='lighter';
+  for(let i=0;i<54;i++){
+    const xx=546+Math.sin(i*17.8+age*4)*112, yy=(city===2?1280:1194)+i*3;
+    c.globalAlpha=.14*(1-i/55);path(c,[[xx,yy],[xx+36,yy]],gold,3);
+  }
+  c.restore();
+}
+
+// Authored reading times, independent of any private recording.
+const cues=[
+  [0,2,'YOKOHAMA','00:00 ?','ညသန်းခေါင်မှ လာရင်','မီးပန်းမီပါ့မလား။'],
+  [2.55,2,'NIGHT FLOWERS','19:00','ည ၇ နာရီ စမှာမို့','၅ နာရီ နောက်ကျသွားမယ်။'],
+  [6,-1,'TOKYO BAY','COUNTDOWN','ဒီဇင်ဘာ ၃၁ ရက်ည','ဒီ ၃ နေရာကို မှတ်ထားပါ။'],
+  [11,0,'01   /   SHIBUYA STATION','SHIBUYA','ဘူတာရှေ့က တရားဝင်','ကောင့်ဒေါင်းပွဲ ဖျက်ထားတယ်။'],
+  [16.4,0,'01   /   HACHIKO','06:00 → 01:00','ဒီဇင်ဘာ ၃၁ မနက် ၆ နာရီကစပြီး','ဟာချီကိုးနား ကာထားဖို့ စီစဉ်ထားတယ်။'],
+  [20,0,'01   /   SHIBUYA','HACHIKO','သူငယ်ချင်းတွေနဲ့ ဆုံဖို့','တခြားနေရာ ရွေးထားပါ။'],
+  [23,1,'02   /   TOKYO NEW YEAR’S EVE','ODAIBA','ဒရုန်းနဲ့ မီးပန်းပွဲ','ဝင်ကြေး အခမဲ့ပါ။'],
+  [27.35,1,'02   /   ODAIBA','TICKET ONLY','ကြိုယူထားတဲ့ လက်မှတ် လိုတယ်။','ပွဲနေ့မှာ လက်မှတ်မပေးပါဘူး။'],
+  [32.55,1,'02   /   ODAIBA     •     YOUTUBE LIVE','23:30','လက်မှတ်မရှိရင် ည ၁၁ နာရီခွဲမှာ','YouTube ကနေ တိုက်ရိုက်ကြည့်ပါ။'],
+  [39,2,'03   /   NIGHT FLOWERS','YOKOHAMA','ယိုကိုဟားမား ဆိပ်ကမ်းမှာ','မီးပန်းကို ဘယ်အချိန်ကြည့်မလဲ။'],
+  [42.1,2,'03   /   YOKOHAMA','19:00 – 19:05','ည ၇ နာရီကနေ ၇ နာရီ ၅ မိနစ်ထိ','၅ မိနစ်ပဲ ကြာမှာပါ။'],
+  [47.8,2,'03   /   NIGHT FLOWERS     •     31 DEC','14:00  /  18:00','ရာသီဥတုကြောင့် ပွဲဖြစ်မဖြစ်','ပွဲဝက်ဘ်ဆိုက်မှာ ပြန်စစ်ပါ။']
+];
+stage.start((time,st)=>{
+  const c=st.ctx,t=storyTime(time);
+  const [start,city,kicker,headline,line1,line2]=cues.findLast(row=>row[0]<=t);
+  const accent=colors[city]||mint;
+  c.save();c.scale(st.W/1080,st.H/1920);
+  c.fillStyle=night;c.fillRect(0,0,1080,1920);
+  if(city===-1)network(c,t);
+  else skyline(c,city,t-(t<6?0:[11,23,39][city]));
+  const shade=c.createLinearGradient(0,0,0,1636);
+  for(const [offset,color] of [[0,'#020e30dc'],[.22,'#020e3000'],[.53,'#020e3000'],[.72,'#051331ce'],[.95,night],[1,night]])shade.addColorStop(offset,color);
+  c.fillStyle=shade;c.fillRect(0,0,1080,1640);
+  type(c,'31 DEC 2026    /    JST',944,125,37,frost,580,'right');
+  type(c,'COUNTDOWN     •     02',944,180,27,accent,530,'right');
+  if(city!==-1)type(c,'AI ILLUSTRATION',944,234,22,frost,360,'right');
+  if(city===-1)type(c,'TOKYO   /   YOKOHAMA',512,355,52,'white');
+  const enter=smoothstep(0,.3,t-start);
+  c.save();c.translate(0,23*(1-enter));
+  const y=city===-1?1250:1142;
+  if(city!==-1)type(c,kicker,504,y,35,accent);
+  type(c,headline,504,y+108,headline.length>8?106:143,'white',854);
+  if(start===0)path(c,[[274,1288],[731,1213]],coral,14*smoothstep(.55,.83,t)+.01);
+  type(c,line1,504,y+252,59,frost,866);
+  type(c,line2,504,y+355,62,accent,866);
+  c.restore();
+  if(city!==-1){
+    const from=city===0?11:city===1?23:t<6?0:39, to=city===0?23:city===1?39:t<6?6:54;
+    path(c,[[119,1611],[890,1611]],'#244062',5);
+    path(c,[[119,1611],[119+771*clamp((t-from)/(to-from)),1611]],accent,6);
+    disc(c,119+771*clamp((t-from)/(to-from)),1611,9,accent);
+  }
+  c.restore();
+});
+</script>
+</body>
+</html>

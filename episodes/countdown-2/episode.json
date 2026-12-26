@@ -1,0 +1,20 @@
+{
+  "title": "PocketJP • Countdown 02 | Tokyo Bay • 31 Dec 2026",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg"
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "metro-line-growth",
+      "frames": 1710,
+      "source": "local",
+      "outroFrames": 90
+    }
+  ],
+  "captions": []
+}
