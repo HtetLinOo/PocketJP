@@ -1,0 +1,9 @@
+{
+  "title": "Template demo • Bay City Metro (fictional)",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {"logo":"images/pocketjp-logo.jpg","banner":"images/pocketjp-banner.jpg"},
+  "shots": [{"scene":"explainer","style":"metro-line-growth","source":"original","frames":810,"outroFrames":90}],
+  "captions": []
+}

@@ -1,0 +1,9 @@
+{
+  "title": "Template demo • Satire Punch",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {"logo":"images/pocketjp-logo.jpg","banner":"images/pocketjp-banner.jpg"},
+  "shots": [{"scene":"explainer","style":"satire-punch-explainer","source":"original","frames":810,"outroFrames":90}],
+  "captions": []
+}

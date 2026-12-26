@@ -1,0 +1,9 @@
+{
+  "title": "Template demo • Orbital Relay",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {"logo":"images/pocketjp-logo.jpg","banner":"images/pocketjp-banner.jpg"},
+  "shots": [{"scene":"explainer","style":"glb-3d-showcase","source":"original","frames":570,"outroFrames":90}],
+  "captions": []
+}

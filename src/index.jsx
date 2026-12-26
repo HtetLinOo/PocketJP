@@ -1,3 +1,4 @@
+import {Explainer} from './Explainer.jsx';
 import {Ogikubo} from './ogikubo/Ogikubo.jsx';
 import {ShinjukuV2} from './ShinjukuV2.jsx';
 import {shinjuku1885,ShinjukuPlate} from './shinjuku1885.js';
@@ -11,7 +12,8 @@ import newyear from '../episodes/tokyo-newyear-2027/episode.json';
 import {tokyoNight,midnight,routes,yamanote,lastTrains,homeward} from './newyear/scenes.js';
 import {caption,transition} from './newyear/graphics.js';
 const scenes={shinjuku1885,railway,tokyoNight,midnight,routes,yamanote,lastTrains,homeward};
-const Shot=(props)=>props.shot.scene==='ogikubo' ? <Ogikubo {...props}/> :
+const Shot=(props)=>props.shot.scene==='explainer' ? <Explainer {...props}/> :
+  props.shot.scene==='ogikubo' ? <Ogikubo {...props}/> :
   props.shot.scene==='shinjukuV2' ? <ShinjukuV2 {...props}/> : <BasePocketShot {...props}/>;
 const BasePocketShot=({shot})=>{
   const frame=useCurrentFrame(), ref=useRef(null);

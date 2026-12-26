@@ -1,6 +1,6 @@
 # Pocket JP Studio
 
-A small original starter for Burmese animated explainers. Open START-HERE.txt for the Burmese quick start. This project contains one original illustrated train scene, a Remotion timeline, a Three.js perspective camera and a Codex workflow. The scene illustrates a fictional railway vista. It is not a historical reconstruction.
+Start new animations with the [Burmese template guide](TEMPLATES.md). Search 133 styles with `npm run templates`. Four original templates from [doorlessai/explainer-video](https://github.com/doorlessai/explainer-video) are included with their [MIT license](vendor/explainer-video/LICENSE). The remaining styles use a pinned Git download. Try the silent comedy example with `npm run preview -- template-comedy`.
 
 ## PocketJP news from your phone
 
@@ -8,7 +8,7 @@ Start with [the Burmese guide](START-HERE.txt). Send the selected story in ChatG
 
 ## Windows 11 and VS Code
 
-Extract the ZIP completely. Open the folder with package.json. Use Node.js 22 or 24 LTS and an internet connection for initial downloads. In the VS Code terminal, run each command separately.
+Clone the repository or update your main checkout with `git pull --ff-only origin main`. Open the folder with package.json. Use Node.js 22 or 24 LTS and an internet connection for initial downloads. In the VS Code terminal, run each command separately.
 
     npm ci
     npm run check
@@ -21,7 +21,7 @@ Open out/demo-preview.mp4. To scrub the demo interactively use npm run studio. T
 
 If PowerShell restricts npm.ps1, use npm.cmd in place of npm. No system execution policy changes are needed. Run npm ci again after moving the project to another operating system. Do not transfer node_modules.
 
-## Making a new episode
+## Making a new episode with the legacy news starter
 
 For manual setup only, use a unique name. The new command copies the [news templates](templates/news) into the episode folder. Skip this step for episodes already delivered through GitHub. The commands below generate and test a placeholder, not the completed story.
 

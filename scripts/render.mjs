@@ -1,11 +1,15 @@
 import fs from 'node:fs';
-import {spawnSync} from 'node:child_process';
+import {plan} from './explainer/catalog.mjs';
+import {serve} from './explainer/server.mjs';
+import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {read} from './common.mjs';
 const [mode,id='demo',...flags]=process.argv.slice(2);
 if(!['preview','final'].includes(mode))throw Error('Invalid render mode');
 const props={...read(id),preview:mode==='preview'};
+const template=props.shots.some(s=>s.scene==='explainer')?plan(id,props):null;
+if(template)props.templateFingerprint=template.fingerprint;
 fs.mkdirSync('out',{recursive:true});
 const preview='out/'+id+'-preview.mp4';
 const proof='out/'+id+'-preview.json';
@@ -18,13 +22,24 @@ const pkg=req.resolve('@remotion/cli/package.json');
 const cli=path.resolve(path.dirname(pkg),JSON.parse(fs.readFileSync(pkg)).bin.remotion);
 const target='out/'+id+'-'+mode+'.mp4';
 const file='out/'+id+'-'+mode+'-props.json';
-fs.writeFileSync(file,JSON.stringify(props));
+
 if(props.preview) fs.rmSync(proof,{force:true});
 const concurrency=props.preview&&props.fullSizePreview?5:2;
 const args=[cli,'render','src/index.jsx','PocketJP',target,'--props='+file,'--codec=h264','--crf='+(props.preview?17:16),'--concurrency='+concurrency,'--overwrite'];
-if(props.shots.some(s=>s.scene==='ogikubo'))args.push('--gl=swangle');
+if(template||props.shots.some(s=>s.scene==='ogikubo'))args.push('--gl=swangle');
 if(process.env.CHROME_PATH)args.push('--browser-executable='+process.env.CHROME_PATH);
-const result=spawnSync(process.execPath,args,{stdio:'inherit'});
-if(result.error)throw result.error;
-if(result.status!==0)process.exit(result.status??1);
-if(props.preview)fs.writeFileSync(proof,JSON.stringify(props));
+const server=template?await serve(template):null;
+try{
+  // Only the transient CLI props contain a port. The approval file binds to the scene content.
+  const input=server?{...props,shots:[{...props.shots[0],stageUrl:server.url}]}:props;
+  fs.writeFileSync(file,JSON.stringify(input));
+  const code=await new Promise((resolve,reject)=>{
+    const child=spawn(process.execPath,args,{stdio:'inherit'});
+    child.once('error',reject);
+    child.once('close',status=>resolve(status??1));
+  });
+  if(code!==0)process.exitCode=code;
+  else if(props.preview)fs.writeFileSync(proof,JSON.stringify(props));
+}finally{
+  server?.close();
+}

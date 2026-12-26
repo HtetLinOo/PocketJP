@@ -1,8 +1,12 @@
-# PocketJP Studio | News shorts
+# PocketJP Studio | Animated shorts
 
-From 2026-12-27 JST, use the PocketJP news workflow for a selected news item or link. Follow .agents/skills/pocketjp-video/SKILL.md. The user chooses the story, records narration, renders, reviews and posts. The assistant verifies facts, writes the Burmese script and storyboard, creates the actual artwork and animation, times shots to the recording, prepares platform copy and delivers authorized code changes via GitHub. No Flow, automatic posting or paid generation.
+Keep news and history on hold unless the user asks to resume them. For a selected news item or link, use the PocketJP news workflow. Follow .agents/skills/pocketjp-video/SKILL.md. The user chooses the story, records narration, renders, reviews and posts. The assistant verifies facts, writes the Burmese script and storyboard, creates the actual artwork and animation, times shots to the recording, prepares platform copy and delivers authorized code changes via GitHub. No Flow, automatic posting or paid generation.
 
 The user renders and reviews all videos locally from PowerShell or VS Code. Apply this default to new episodes and revisions, including the preview and final steps of the pocketjp-video workflow. Only render if the user explicitly asks Codex to run a render for that task. Preview approval alone is not a request to run the final export.
+
+## Start new animations with a template
+
+Search `npm run templates -- <keyword>` or the pinned catalog in vendor/explainer-video/styles/INDEX.md first. Follow TEMPLATES.md. Choose the closest matching style, inspect STYLE.md and demo/index.html, and adapt the actual source with `npm run template -- <slug> <style-id>`. Record the style and changes in STATUS.md and name the style at handoff. Use a custom scene if requested or if no template fits, explaining the reason. Preserve existing episodes unless asked to change them. For original comedy use the supplied story, character references and dialogue. Apply news research steps only to factual claims.
 
 ## Keep each task small
 

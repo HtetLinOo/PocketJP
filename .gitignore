@@ -4,3 +4,6 @@ out/
 *.log
 # Keep new local narration takes off GitHub by default.
 /public/audio/local-*
+
+# Pinned source for optional explainer templates
+/.pocketjp-cache/
