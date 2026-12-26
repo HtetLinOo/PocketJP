@@ -49,4 +49,4 @@ npm run preview -- konbini-01
 npm run final -- konbini-01 --approved
 ```
 
-ပြီးရင် `out/konbini-01-final.mp4` မှာ ရပါမယ်။ Template တွေအတွက် local server ကို preview နဲ့ final command တွေက ဖွင့်ပေးတာမို့ အဲဒီ command တွေနဲ့ပဲ သုံးပါ။
+ပြီးရင် `out/konbini-01-final.mp4` မှာ ရပါမယ်။ Template တွေအတွက် လိုအပ်တဲ့ဖိုင်တွေကို preview နဲ့ final command တွေက ယာယီပြင်ဆင်ပေးတာမို့ အဲဒီ command တွေနဲ့ပဲ သုံးပါ။

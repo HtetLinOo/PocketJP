@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import {plan} from './explainer/catalog.mjs';
-import {serve} from './explainer/server.mjs';
+import {prepareStage} from './explainer/stage.mjs';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import path from 'node:path';
@@ -28,10 +28,10 @@ const concurrency=props.preview&&props.fullSizePreview?5:2;
 const args=[cli,'render','src/index.jsx','PocketJP',target,'--props='+file,'--codec=h264','--crf='+(props.preview?17:16),'--concurrency='+concurrency,'--overwrite'];
 if(template||props.shots.some(s=>s.scene==='ogikubo'))args.push('--gl=swangle');
 if(process.env.CHROME_PATH)args.push('--browser-executable='+process.env.CHROME_PATH);
-const server=template?await serve(template):null;
+const stage=template?prepareStage(template):null;
 try{
-  // Only the transient CLI props contain a port. The approval file binds to the scene content.
-  const input=server?{...props,shots:[{...props.shots[0],stageUrl:server.url}]}:props;
+  // Only the transient CLI props contain the staging directory. The approval file binds to the scene content.
+  const input=stage?{...props,shots:[{...props.shots[0],stageFile:stage.file}]}:props;
   fs.writeFileSync(file,JSON.stringify(input));
   const code=await new Promise((resolve,reject)=>{
     const child=spawn(process.execPath,args,{stdio:'inherit'});
@@ -41,5 +41,5 @@ try{
   if(code!==0)process.exitCode=code;
   else if(props.preview)fs.writeFileSync(proof,JSON.stringify(props));
 }finally{
-  server?.close();
+  stage?.close();
 }
