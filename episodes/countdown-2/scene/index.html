@@ -13,7 +13,7 @@ import { ExplainerStage } from "/core/runtime/stage.js";
 import { TAU, clamp, lerp, smoothstep, createRng, Easing } from "/core/runtime/motion.js";
 
 
-import {city as drawTokyo, shade} from './rail/city.js';
+import {city as drawTokyo, shade as shadeTokyo} from './rail/city.js';
 import {railwayView} from './rail/train.js';
 import {clock} from './clock.js';
 const DURATION = clock.at(-1)[0];
@@ -30,8 +30,9 @@ await art.decode();
 await document.fonts.ready;
 const stage=new ExplainerStage({
   id:"metro-line-growth", title:document.title, bg:night, duration:DURATION, fps:30,
-  chapters:[{start:0,end:6,title:'Tokyo rail recap'},{start:6,end:11,title:'Tokyo Bay'},
-    {start:11,end:23,title:'Shibuya'},{start:23,end:39,title:'Odaiba'},{start:39,end:54,title:'Yokohama'}]
+  chapters:['Tokyo rail recap','Tokyo Bay','Shibuya','Odaiba','Yokohama','Share','New Year'].map((title,i)=>({
+    title,start:clock[i][0],end:clock[i+1][0]
+  }))
 });
 const pins=[[214,549],[733,708],[232,1100]];
 // Draw order only. No transit services or distances are implied.
@@ -182,7 +183,7 @@ function skyline(c,city,age){
   c.drawImage(art,x,0,584,887,0,0,1080,1640);
   if(city===0){
     // Schematic tape across the plinth, not an image of the real barrier.
-    const u=smoothstep(5.35,6.1,age);
+    const u=smoothstep(4.25,5,age);
     if(u>0){
       c.save();c.translate(0,1032);c.rotate(-.077);
       c.beginPath();c.rect(0,0,1100*u,56);c.clip();
@@ -207,18 +208,22 @@ function skyline(c,city,age){
 
 // Authored reading times, independent of any private recording.
 const cues=[
-  [0,-2,'NEW YEAR’S EVE','TOKYO','တိုကျိုနဲ့ အနီးတဝိုက်မှာ','နေကြတဲ့သူတွေရေ…'],
-  [2.5,-2,'PART 01   /   RECAP','TOKYO','ပြီးခဲ့တဲ့ဗီဒီယိုမှာ နှစ်သစ်ကူးည','ရထားအချိန်တွေ ပြောပြခဲ့တယ်နော်။'],
-  [6,-1,'TOKYO BAY','COUNTDOWN','ဒီတစ်ခါတော့ သွားမယ်ဆိုရင်','သတိထားရမယ့် ၃ ချက်ပါ။'],
-  [11,0,'01   /   SHIBUYA STATION','SHIBUYA','ဘူတာရှေ့က တရားဝင်','ကောင့်ဒေါင်းပွဲ ဖျက်ထားတယ်။'],
-  [16.4,0,'01   /   HACHIKO','06:00 → 01:00','ဒီဇင်ဘာ ၃၁ မနက် ၆ နာရီကစပြီး','ဟာချီကိုးနား ကာထားဖို့ စီစဉ်ထားတယ်။'],
-  [20,0,'01   /   SHIBUYA','HACHIKO','သူငယ်ချင်းတွေနဲ့ ဆုံဖို့','တခြားနေရာ ရွေးထားပါ။'],
-  [23,1,'02   /   TOKYO NEW YEAR’S EVE','ODAIBA','ဒရုန်းနဲ့ မီးပန်းပွဲ','ဝင်ကြေး အခမဲ့ပါ။'],
-  [27.35,1,'02   /   ODAIBA','TICKET ONLY','ကြိုယူထားတဲ့ လက်မှတ် လိုတယ်။','ပွဲနေ့မှာ လက်မှတ်မပေးပါဘူး။'],
-  [32.55,1,'02   /   ODAIBA     •     YOUTUBE LIVE','23:30','လက်မှတ်မရှိရင် ည ၁၁ နာရီခွဲမှာ','YouTube ကနေ တိုက်ရိုက်ကြည့်ပါ။'],
-  [39,2,'03   /   NIGHT FLOWERS','YOKOHAMA','ယိုကိုဟားမား ဆိပ်ကမ်းမှာ','မီးပန်းကို ဘယ်အချိန်ကြည့်မလဲ။'],
-  [42.1,2,'03   /   YOKOHAMA','19:00 – 19:05','ည ၇ နာရီကနေ ၇ နာရီ ၅ မိနစ်ထိ','၅ မိနစ်ပဲ ကြာမှာပါ။'],
-  [47.8,2,'03   /   NIGHT FLOWERS     •     31 DEC','14:00  /  18:00','ရာသီဥတုကြောင့် ပွဲဖြစ်မဖြစ်','ပွဲဝက်ဘ်ဆိုက်မှာ ပြန်စစ်ပါ။']
+  [0,-2,'NEW YEAR’S EVE','TOKYO','တိုကျိုနဲ့ အနီးတဝိုက်မှာ','နေထိုင်ကြတဲ့သူတွေအတွက်'],
+  [2.5,-2,'PART 01   /   RECAP','TOKYO','အရင်ဗီဒီယိုမှာ နှစ်သစ်ကူးည','ရထားသတင်းလေး ပြောပြခဲ့ပါတယ်။'],
+  [6,-1,'TOKYO BAY','COUNTDOWN','ဒီတစ်ခေါက်တော့ Countdown','သွားမယ့်သူတွေ သတိထားရမှာလေးတွေပါ။'],
+  [11,0,'01   /   SHIBUYA STATION','SHIBUYA','ဒီနှစ်လည်း ဘူတာရှေ့က တရားဝင်','Countdown ပွဲကို ဖျက်သိမ်းထားပါတယ်။'],
+  [15.25,0,'01   /   SHIBUYA','HACHIKO','ဟာချီကိုး ခွေးရုပ်တုပတ်ဝန်းကျင်ကို','ယာယီကာထားဖို့ စီစဉ်ထားပါတယ်။'],
+  [18,0,'01   /   HACHIKO     •     JST','06:00 → 01:00','ဒီဇင်ဘာ ၃၁ ရက် မနက် ၆ နာရီကနေ','ဇန်နဝါရီ ၁ ရက် မနက် ၁ နာရီအထိပါ။'],
+  [22,1,'02   /   TOKYO NEW YEAR’S EVE','ODAIBA','ဒရုန်း အစီး ၁,၀၀၀ နဲ့','မီးရှူးမီးပန်းတွေ ပါဝင်မှာပါ။'],
+  [26,1,'02   /   ODAIBA','TICKET ONLY','ဝင်ကြေး အခမဲ့ပေမယ့်','ကြိုတင်လက်မှတ် ရှိမှ ဝင်လို့ရပါမယ်။'],
+  [29,1,'02   /   ODAIBA','TICKETS','လက်မှတ်လျှောက်တဲ့ကာလ','ပြီးသွားပါပြီ။'],
+  [31.4,1,'02   /   ODAIBA     •     YOUTUBE LIVE','23:30','လက်မှတ်မရှိရင် ည ၁၁ နာရီခွဲကစပြီး','YouTube Live ကနေ ကြည့်နိုင်ပါတယ်။'],
+  [35,2,'03   /   NIGHT FLOWERS','YOKOHAMA','မီးရှူးမီးပန်း သွားကြည့်မယ့်သူတွေ','အချိန်မမှားကြပါနဲ့နော်။'],
+  [38,2,'03   /   NIGHT FLOWERS','00:00','ည ၁၂ နာရီထိုးမှ သွားရင်','မီးပန်းပွဲ လွတ်သွားပါလိမ့်မယ်။'],
+  [40.8,2,'03   /   YOKOHAMA NIGHT FLOWERS','19:00 – 19:05','ည ၇ နာရီကနေ ၇ နာရီ ၅ မိနစ်အထိပဲ','ပစ်ဖောက်ဖို့ စီစဉ်ထားပါတယ်။'],
+  [44.5,2,'03   /   YOKOHAMA NIGHT FLOWERS','14:00','ပွဲနေ့ နေ့လယ် ၂ နာရီမှာ ပွဲဖြစ်မဖြစ်','Official Website မှာ ပြန်စစ်ပါ။'],
+  [48,2,'POCKETJP   /   COUNTDOWN 02','SHARE','အတူတူသွားမယ့် သူငယ်ချင်းတွေကိုလည်း','ဒီဗီဒီယိုလေး Share ပေးထားပါဦးနော်။'],
+  [51.5,2,'HAPPY NEW YEAR','2027','အားလုံးပဲ ပျော်ရွှင်စရာ နှစ်သစ်လေး','ဖြစ်ကြပါစေခင်ဗျာ။']
 ];
 stage.start((time,st)=>{
   const c=st.ctx,t=storyTime(time);
@@ -230,10 +235,15 @@ stage.start((time,st)=>{
     // Same normalized 1000-unit canvas and train pass as tokyo-newyear-2027.
     const railTime=8.2*t/6;
     c.save();c.scale(1.92,1.92);
-    drawTokyo(c,railTime,true);railwayView(c,railTime);shade(c);
+    drawTokyo(c,railTime,true);railwayView(c,railTime);shadeTokyo(c);
     c.restore();
   }else if(city===-1)network(c,t);
-  else skyline(c,city,t-[11,23,39][city]);
+  else skyline(c,city,t-[11,22,35][city]);
+  if(t>=51.5){
+    const age=t-51.5;
+    shell(c,385,451,age-.14,gold,1.16);
+    shell(c,747,423,age-.54,mint,.88);
+  }
   const shade=c.createLinearGradient(0,0,0,1636);
   for(const [offset,color] of [[0,'#020e30dc'],[.22,'#020e3000'],[.53,'#020e3000'],[.72,'#051331ce'],[.95,night],[1,night]])shade.addColorStop(offset,color);
   c.fillStyle=shade;c.fillRect(0,0,1080,1640);
@@ -246,11 +256,12 @@ stage.start((time,st)=>{
   const y=city===-1?1250:1142;
   if(city!==-1)type(c,kicker,504,y,35,accent);
   type(c,headline,504,y+108,headline.length>8?106:143,'white',854);
+  if(start===38)path(c,[[303,1301],[704,1198]],coral,14*smoothstep(38.05,38.4,t)+.01);
   type(c,line1,504,y+252,59,frost,866);
   type(c,line2,504,y+355,62,accent,866);
   c.restore();
   if(city!==-1){
-    const [from,to]=city===-2?[0,6]:[[11,23],[23,39],[39,54]][city];
+    const [from,to]=city===-2?[0,6]:[[11,22],[22,35],[35,54]][city];
     path(c,[[119,1611],[890,1611]],'#244062',5);
     path(c,[[119,1611],[119+771*clamp((t-from)/(to-from)),1611]],accent,6);
     disc(c,119+771*clamp((t-from)/(to-from)),1611,9,accent);

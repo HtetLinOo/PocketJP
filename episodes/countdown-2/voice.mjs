@@ -1,4 +1,4 @@
-// Optional local recording. Use long pauses between the five paragraphs.
+// Optional local recording. Estimate city and closing transitions from natural pauses.
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -24,10 +24,12 @@ const length=Number(duration[1])*3600+Number(duration[2])*60+Number(duration[3])
 if(!(length>10&&length<180))throw Error('Check the selected take and duration');
 const pauses=[...log.matchAll(/silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/g)].map(m=>Number(m[1])-Number(m[2])/2);
 const clock=[[0,0]];
-for(const mark of [6,11,23,39]){
+for(const mark of [6,11,22,35,48,51.5]){
   const target=length*mark/54;
   const nearest=pauses.reduce((a,b)=>Math.abs(b-target)<Math.abs(a-target)?b:a,Infinity);
-  const cut=Math.abs(nearest-target)<length*.036?nearest:target;
+  // Use a narrower window near the greeting to keep adjacent cuts ordered.
+  const tolerance=length*(mark>=48 ? .018 : .033);
+  const cut=Math.abs(nearest-target)<tolerance?nearest:target;
   clock.push([Math.round(cut*ep.fps)/ep.fps,mark]);
 }
 const frames=Math.ceil((length+.45)*ep.fps);
