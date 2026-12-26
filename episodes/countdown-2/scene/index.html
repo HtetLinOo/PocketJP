@@ -13,6 +13,8 @@ import { ExplainerStage } from "/core/runtime/stage.js";
 import { TAU, clamp, lerp, smoothstep, createRng, Easing } from "/core/runtime/motion.js";
 
 
+import {city as drawTokyo, shade} from './rail/city.js';
+import {railwayView} from './rail/train.js';
 import {clock} from './clock.js';
 const DURATION = clock.at(-1)[0];
 function storyTime(t){
@@ -28,7 +30,7 @@ await art.decode();
 await document.fonts.ready;
 const stage=new ExplainerStage({
   id:"metro-line-growth", title:document.title, bg:night, duration:DURATION, fps:30,
-  chapters:[{start:0,end:6,title:'Night Flowers'},{start:6,end:11,title:'Tokyo Bay'},
+  chapters:[{start:0,end:6,title:'Tokyo rail recap'},{start:6,end:11,title:'Tokyo Bay'},
     {start:11,end:23,title:'Shibuya'},{start:23,end:39,title:'Odaiba'},{start:39,end:54,title:'Yokohama'}]
 });
 const pins=[[214,549],[733,708],[232,1100]];
@@ -205,9 +207,9 @@ function skyline(c,city,age){
 
 // Authored reading times, independent of any private recording.
 const cues=[
-  [0,2,'YOKOHAMA','00:00 ?','ညသန်းခေါင်မှ လာရင်','မီးပန်းမီပါ့မလား။'],
-  [2.55,2,'NIGHT FLOWERS','19:00','ည ၇ နာရီ စမှာမို့','၅ နာရီ နောက်ကျသွားမယ်။'],
-  [6,-1,'TOKYO BAY','COUNTDOWN','ဒီဇင်ဘာ ၃၁ ရက်ည','ဒီ ၃ နေရာကို မှတ်ထားပါ။'],
+  [0,-2,'NEW YEAR’S EVE','TOKYO','တိုကျိုနဲ့ အနီးတဝိုက်မှာ','နေကြတဲ့သူတွေရေ…'],
+  [2.5,-2,'PART 01   /   RECAP','TOKYO','ပြီးခဲ့တဲ့ဗီဒီယိုမှာ နှစ်သစ်ကူးည','ရထားအချိန်တွေ ပြောပြခဲ့တယ်နော်။'],
+  [6,-1,'TOKYO BAY','COUNTDOWN','ဒီတစ်ခါတော့ သွားမယ်ဆိုရင်','သတိထားရမယ့် ၃ ချက်ပါ။'],
   [11,0,'01   /   SHIBUYA STATION','SHIBUYA','ဘူတာရှေ့က တရားဝင်','ကောင့်ဒေါင်းပွဲ ဖျက်ထားတယ်။'],
   [16.4,0,'01   /   HACHIKO','06:00 → 01:00','ဒီဇင်ဘာ ၃၁ မနက် ၆ နာရီကစပြီး','ဟာချီကိုးနား ကာထားဖို့ စီစဉ်ထားတယ်။'],
   [20,0,'01   /   SHIBUYA','HACHIKO','သူငယ်ချင်းတွေနဲ့ ဆုံဖို့','တခြားနေရာ ရွေးထားပါ။'],
@@ -224,26 +226,31 @@ stage.start((time,st)=>{
   const accent=colors[city]||mint;
   c.save();c.scale(st.W/1080,st.H/1920);
   c.fillStyle=night;c.fillRect(0,0,1080,1920);
-  if(city===-1)network(c,t);
-  else skyline(c,city,t-(t<6?0:[11,23,39][city]));
+  if(city===-2){
+    // Same normalized 1000-unit canvas and train pass as tokyo-newyear-2027.
+    const railTime=8.2*t/6;
+    c.save();c.scale(1.92,1.92);
+    drawTokyo(c,railTime,true);railwayView(c,railTime);shade(c);
+    c.restore();
+  }else if(city===-1)network(c,t);
+  else skyline(c,city,t-[11,23,39][city]);
   const shade=c.createLinearGradient(0,0,0,1636);
   for(const [offset,color] of [[0,'#020e30dc'],[.22,'#020e3000'],[.53,'#020e3000'],[.72,'#051331ce'],[.95,night],[1,night]])shade.addColorStop(offset,color);
   c.fillStyle=shade;c.fillRect(0,0,1080,1640);
   type(c,'31 DEC 2026    /    JST',944,125,37,frost,580,'right');
   type(c,'COUNTDOWN     •     02',944,180,27,accent,530,'right');
-  if(city!==-1)type(c,'AI ILLUSTRATION',944,234,22,frost,360,'right');
+  if(city>=0)type(c,'AI ILLUSTRATION',944,234,22,frost,360,'right');
   if(city===-1)type(c,'TOKYO   /   YOKOHAMA',512,355,52,'white');
   const enter=smoothstep(0,.3,t-start);
   c.save();c.translate(0,23*(1-enter));
   const y=city===-1?1250:1142;
   if(city!==-1)type(c,kicker,504,y,35,accent);
   type(c,headline,504,y+108,headline.length>8?106:143,'white',854);
-  if(start===0)path(c,[[274,1288],[731,1213]],coral,14*smoothstep(.55,.83,t)+.01);
   type(c,line1,504,y+252,59,frost,866);
   type(c,line2,504,y+355,62,accent,866);
   c.restore();
   if(city!==-1){
-    const from=city===0?11:city===1?23:t<6?0:39, to=city===0?23:city===1?39:t<6?6:54;
+    const [from,to]=city===-2?[0,6]:[[11,23],[23,39],[39,54]][city];
     path(c,[[119,1611],[890,1611]],'#244062',5);
     path(c,[[119,1611],[119+771*clamp((t-from)/(to-from)),1611]],accent,6);
     disc(c,119+771*clamp((t-from)/(to-from)),1611,9,accent);
