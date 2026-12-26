@@ -1,3 +1,4 @@
+import {ShinjukuV2} from './ShinjukuV2.jsx';
 import {shinjuku1885,ShinjukuPlate} from './shinjuku1885.js';
 import React, {useRef, useLayoutEffect} from 'react';
 import {AbsoluteFill,Audio,Composition,registerRoot,Sequence,staticFile,useCurrentFrame,useVideoConfig} from 'remotion';
@@ -9,7 +10,8 @@ import newyear from '../episodes/tokyo-newyear-2027/episode.json';
 import {tokyoNight,midnight,routes,yamanote,lastTrains,homeward} from './newyear/scenes.js';
 import {caption,transition} from './newyear/graphics.js';
 const scenes={shinjuku1885,railway,tokyoNight,midnight,routes,yamanote,lastTrains,homeward};
-const Shot=({shot})=>{
+const Shot=(props)=>props.shot.scene==='shinjukuV2' ? <ShinjukuV2 {...props}/> : <BasePocketShot {...props}/>;
+const BasePocketShot=({shot})=>{
   const frame=useCurrentFrame(), ref=useRef(null);
   const {width,height,fps}=useVideoConfig();
   useLayoutEffect(()=>{

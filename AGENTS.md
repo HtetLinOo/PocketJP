@@ -13,6 +13,8 @@ The user renders and reviews all videos locally from PowerShell or VS Code. Appl
 
 ## Handoff
 
+For completed PocketJP edits, push the code, episode files and publishable assets directly to GitHub on `main` by default. Verify the commit and share its link. Do not create or deliver ZIP archives. Keep narration local unless explicitly authorized for publication. If a push fails, report the blocker and preserve the changes.
+
 Respond briefly in conversational Burmese. State what changed and what was checked. After a verified GitHub update, give the commit link and `git pull --ff-only origin main` for a local main checkout. State the exact local recording path if required. For a render-ready edit, give the commands below in separate blocks, replacing <slug> with the real episode folder name. These are commands for the user to run from the folder containing package.json.
 
 1. Preview ကို အရင်ထုတ်ပါ။
