@@ -22,6 +22,7 @@ fs.writeFileSync(file,JSON.stringify(props));
 if(props.preview) fs.rmSync(proof,{force:true});
 const concurrency=props.preview&&props.fullSizePreview?5:2;
 const args=[cli,'render','src/index.jsx','PocketJP',target,'--props='+file,'--codec=h264','--crf='+(props.preview?17:16),'--concurrency='+concurrency,'--overwrite'];
+if(props.shots.some(s=>s.scene==='ogikubo'))args.push('--gl=swangle');
 if(process.env.CHROME_PATH)args.push('--browser-executable='+process.env.CHROME_PATH);
 const result=spawnSync(process.execPath,args,{stdio:'inherit'});
 if(result.error)throw result.error;
