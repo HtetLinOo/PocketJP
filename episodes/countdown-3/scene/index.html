@@ -12,7 +12,7 @@ import { CatmullRomCurve3, Vector3, PerspectiveCamera } from "three";
 import { ExplainerStage } from "/core/runtime/stage.js";
 import { TAU, clamp, lerp, smoothstep, createRng, Easing } from "/core/runtime/motion.js";
 
-import {part, areas, cues, duration, artwork} from './program.js';
+import {part, areas, cues, duration, artwork, teaserStart} from './program.js';
 const art = new Image();
 art.src=new URL('../../../../images/countdown-'+part+'/'+artwork+'.webp',location.href);
 await art.decode();
@@ -129,9 +129,11 @@ function shell(c,x,y,t,color,scale){
 }
 
 // A rotating 3D blossom and six-armed crystal suggest the seasonal themes.
-function constellation(c,age){
+function constellation(c,age,opacity){
   const a=age*.32, winter=.5-.5*Math.cos(.85*age);
   c.save();c.globalCompositeOperation='lighter';
+  const season='#'+[255-154*winter,136+83*winter,188+67*winter]
+    .map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
   for(let i=0;i<180;i++){
     const p=TAU*i/180,petal=144+53*Math.cos(5*p);
     const q=TAU*(i%6)/6+.18, r=41+5.2*Math.floor(i/6);
@@ -139,9 +141,9 @@ function constellation(c,age){
     const dy=lerp(Math.sin(p)*petal,r*Math.sin(q),winter);
     const dz=100*Math.sin(3*p+age*.6);
     const [x,y,k]=project(dx*Math.cos(a)-dy*Math.sin(a),dy*Math.cos(a)+dx*Math.sin(a)-500,dz);
-    const col=i%3===0?'#ffd36a':winter<.55?'#ff88bc':'#65dbff';
-    c.globalAlpha=.42;glow(c,x,y,12*k,col);
-    c.globalAlpha=.94;disc(c,x,y,3.5*k,col);
+    const col=i%3===0?'#ffd36a':season;
+    c.globalAlpha=.42*opacity;glow(c,x,y,12*k,col);
+    c.globalAlpha=.94*opacity;disc(c,x,y,3.5*k,col);
   }
   c.restore();
 }
@@ -149,17 +151,20 @@ function effects(c,i,a,t){
   c.save();
   if(i===0){
     water(c,a,1045,mint);
-    const u=a%10;
-    if(u<6.8)constellation(c,a);
-    else {shell(c,390,452,u-7.1,gold,1.03);shell(c,737,410,u-8.25,coral,.69)}
+    // Keep the drones in view through the ticket explanation.
+    const wave=(1-smoothstep(6.4,7.2,a))+smoothstep(9.95,10.85,a);
+    if(wave>0)constellation(c,a,wave);
+    shell(c,390,452,a-7.55,gold,1.03);
+    shell(c,737,410,a-8.65,coral,.69);
   }else if(i===1){
     c.clip(new Path2D('M100 1060 L215 294 L330 212 L485 267 L484 592 L661 592 L662 267 L809 210 L909 297 L987 1060Z'));
     c.globalCompositeOperation='lighter';
     for(let n=0;n<7;n++){
-      const y=1320-((a*166+152*n)%1080);
-      c.globalAlpha=.4;
+      const y=1320-((a*166+152*n)%1064);
+      const strength=smoothstep(256,425,y)*(1-smoothstep(1100,1315,y));
+      c.globalAlpha=.4*strength;
       path(c,[[0,y-238],[540,y+66],[1080,y-238]],n%2?'#46dcfe':'#ff55ad',5);
-      c.globalAlpha=.08;
+      c.globalAlpha=.08*strength;
       path(c,[[0,y-238],[540,y+66],[1080,y-238]],n%2?'#46dcfe':'#ff55ad',41);
     }
   }else{
@@ -214,15 +219,44 @@ function route(c,t,city){
     type(c,areas[i][0],x,y+62,active?32:28,active?col:'#b3bfd5',335,i===0?'left':i===2?'right':'center');
   });
 }
-function frame(c,t,city){
-  const [name,venue,station,hours,panel,tint]=areas[city];
-  const [start,,heading,first,second]=cues.findLast(a=>a[0]<=t);
-  const age=t-chapters[city].start;
-  const band=art.naturalWidth/3;
-  const top=part===3&&panel===0?136:0;
-  c.fillStyle=night;c.fillRect(0,0,1080,1920);
+// Paint only the artwork into this buffer. Each seek starts with an opaque
+// background. Captions and the chapter line are drawn once, outside the mix.
+const buffer=document.createElement('canvas');
+buffer.width=1080;buffer.height=1640;
+const mix=buffer.getContext('2d');
+function plate(c,city,t){
+  c.fillStyle=night;c.fillRect(0,0,1080,1640);
+  if(city===3){
+    shell(c,405,464,t-teaserStart-.47,gold,1.18);
+    shell(c,761,402,t-teaserStart-1.58,mint,.8);
+    shell(c,515,497,t-teaserStart-3.14,coral,1.2);
+    shell(c,279,384,t-teaserStart-4.1,gold,.72);
+    return;
+  }
+  const panel=areas[city][4],band=art.naturalWidth/3;
+  const top=panel===0?136:0;
   c.drawImage(art,panel*band+4,0,band-8,art.naturalHeight,0,top,1080,1640);
-  effects(c,city,age,t);
+  effects(c,city,Math.max(0,t-chapters[city].start),t);
+}
+function background(c,t){
+  // A 16-frame dissolve centred in each recorded pause.
+  const cuts=[chapters[1].start,chapters[2].start,teaserStart];
+  const half=8/30;
+  for(const [i,cut] of cuts.entries()){
+    if(t<cut-half){plate(c,i,t);return}
+    if(t<cut+half){
+      plate(c,i,t);plate(mix,i+1,t);
+      c.save();c.globalAlpha=smoothstep(cut-half,cut+half,t);
+      c.drawImage(buffer,0,0);c.restore();return;
+    }
+  }
+  plate(c,3,t);
+}
+function frame(c,t,city){
+  const [,venue,station,hours,,tint]=areas[city];
+  const [, ,heading,first,second]=cues.findLast(a=>a[0]<=t);
+  const next=t>=teaserStart;
+  background(c,t);
   const grad=c.createLinearGradient(0,0,0,1640);
   for(const [u,col] of [[0,'#03091be8'],[.16,'#03091b18'],[.45,'#03091b00'],[.57,'#060d22ad'],[.70,night],[1,night]])grad.addColorStop(u,col);
   c.fillStyle=grad;c.fillRect(0,0,1080,1640);
@@ -231,23 +265,17 @@ function frame(c,t,city){
   type(c,'31 DEC 2026    /    JST',950,108,36,frost,580,'right');
   type(c,'POCKETJP     •     0'+part,950,157,28,tint,470,'right');
   type(c,'AI ILLUSTRATION',950,199,22,'#fff',420,'right');
-  type(c,venue,512,945,44,'white',852);
+  if(!next)type(c,venue,512,945,44,'white',852);
   c.restore();
-  type(c,station+'     /     '+hours,512,1028,37,tint,886);
-  const enter=smoothstep(0,.32,t-start);
-  c.save();c.translate(0,20*(1-enter));
+  if(!next)type(c,station+'     /     '+hours,512,1028,37,tint,886);
+  if(next)type(c,'POCKETJP   /   COUNTDOWN 04',512,1010,38,gold,820);
   type(c,heading,512,1152,heading.length<9?127:102,frost,885);
   type(c,first,512,1310,63,'white',884);
   type(c,second,512,1424,62,tint,884);
-  c.restore();
-  route(c,t,city);
-  if(city>0&&age<.34){
-    c.save();const x=-220+1500*smoothstep(0,.34,age);
-    c.globalAlpha=.5;path(c,[[x,0],[x-145,1750]],tint,45);c.restore();
-  }
+  if(!next)route(c,t,city);
 }
 stage.start((time,st)=>{
-  const c=st.ctx,t=clamp(time,0,duration);
+  const c=st.ctx,t=clamp(Math.round(time*30)/30,0,duration);
   c.save();c.scale(st.W/1080,st.H/1920);
   frame(c,t,cues.findLast(row=>row[0]<=t)[1]);
   c.restore();
