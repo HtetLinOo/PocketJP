@@ -1,0 +1,8 @@
+# Tokyo after dark · 31 December 2026 (JST)
+
+Checked on 27 December 2026 for PocketJP Countdown 03. The earlier Countdown 02 described Odaiba's ticket-only midnight event. This episode distinguishes the early beach show and the two Shinjuku locations. These are choices, not a proposed itinerary.
+
+- [Tokyo Beach Reflections](https://tokyo-nighttime-project.jp/tbr/) and [park access](https://www.tokyo-odaiba.net/genre/odaiba_marine_park/). On Dec 31 the early show runs 17:30–21:15. The scheduled four-seasons drone displays start around 19:00 and 21:00, subject to change. Admission is free with priority for ticket holders. Walk-ins depend on remaining space. Follow on-site access instructions.
+- [New Year's Eve](https://tokyo-nighttime-project.jp/tny/). Early visitors must exit. No ticketless viewing at or around the main venue from 21:15. Separate advance admission required. No same-day tickets.
+- [TOKYO Night & Light](https://tokyoprojectionmappingproject.jp/) · [December schedule](https://tokyoprojectionmappingproject.jp/assets/images/timetable_261201.webp) · [GO TOKYO](https://www.gotokyo.org/en/spot/74/index.html). Standard schedule in effect since Dec 1. Free facade projection at Tomin Hiroba, Tochomae Station. Shows run about 15 min, first start 17:30, last 21:30. Check for weather and schedule changes. No midnight show promised.
+- [Operator announcement, Dec 18](https://prtimes.com/main/html/rd/p/000000470.000050845.html) · [access](https://www.tokyu-kabukicho-tower.jp/access/). Kabuki Hall, floor 2, Tokyu Kabukicho Tower. Free entry, order food or drink to watch. Dec 31 at 22:00 through Jan 1 at 00:30. The plaza screen show from last year is unconfirmed for this date.

@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PocketJP • Countdown</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { CatmullRomCurve3, Vector3, PerspectiveCamera } from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, lerp, smoothstep, createRng, Easing } from "/core/runtime/motion.js";
+
+import {part, areas, cues, duration, artwork} from './program.js';
+const art = new Image();
+art.src=new URL('../../../../images/countdown-'+part+'/'+artwork+'.webp',location.href);
+await art.decode();
+await document.fonts.ready;
+
+const night='#060d22',frost='#fff7e9',gold='#ffcf69',mint='#6fffea',coral='#ff7c93';
+const chapters = areas.map(([title],i)=>{
+  const start=cues.find(row=>row[1]===i)[0];
+  const end=cues.find(row=>row[1]===i+1)?.[0]??duration;
+  return {title,start,end};
+});
+const stage=new ExplainerStage({id:'metro-line-growth',title:document.title,bg:night,duration,fps:30,chapters});
+const locs=[[116,1560],[516,1560],[916,1560]];
+// A route through chapters, not a transit connection.
+const SECTIONS=chapters.slice(0,2).map(({start,end},i)=>{
+  const [x,y]=locs[i];
+  return [areas[i][5],start,end,locs[i],[x+132,y],[x+210,y-19],[x+274,y],locs[i+1]];
+});
+function pointOn(path, d) {
+  let lo = 0, hi = path.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo], b = path[hi], u = clamp((d - a.d) / (b.d - a.d));
+  return { x: lerp(a.x,b.x,u), y: lerp(a.y,b.y,u), index: lo };
+}
+
+function measure([color, start, end, ...points]) {
+  const curve = new CatmullRomCurve3(points.map(([x,y]) => new Vector3(x,y,0)), false, "centripetal");
+  const path = [], stops = [0];
+  let d = 0;
+  for (let i = 1; i < points.length; i++) {
+    const samples = Math.ceil(curve.points[i-1].distanceTo(curve.points[i]) / 2);
+    for (let k = i === 1 ? 0 : 1; k <= samples; k++) {
+      const {x,y} = curve.getPoint((i-1 + k/samples) / (points.length-1));
+      const prev = path.at(-1);
+      if (prev) d += Math.hypot(x-prev.x, y-prev.y);
+      path.push({x,y,d});
+    }
+  }
+  stops.push(d);
+  return {color,start,end,path,stops,length:d};
+}
+const tracks=SECTIONS.map(measure);
+function built(track,t) {
+  const {start,end,length,stops} = track;
+  if (t >= end) return length;
+  if (t <= start) return 0;
+  const d = length * (t-start)/(end-start);
+  const i = stops.findIndex(stop => stop > d);
+  const a = stops[i-1], b = stops[i];
+  // A short deceleration on approach, with no dwell or jump in the counter.
+  const u = (d-a)/(b-a);
+  return lerp(a,b,lerp(u, smoothstep(0,1,u), 0.36));
+}
+
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+
+function ring(c,x,y,r,color,age,duration) {
+  if (age < 0 || age >= duration) return;
+  const u = age/duration;
+  c.save();
+  c.globalAlpha = 0.74*(1-u)**2;
+  disc(c,x,y,r*(1.1+2.8*Easing.easeOutQuad(u)),null,color,r*0.35*(1-0.65*u));
+  c.restore();
+}
+
+
+const family='Arial, "Myanmar Text", "Noto Sans Myanmar", "Pyidaungsu", "Yu Gothic", "Noto Sans CJK JP", sans-serif';
+function type(c,s,x,y,size,color,width=846,align='center',weight=700){
+  c.font=weight+' '+size+'px '+family;
+  c.textAlign=align; c.textBaseline='middle'; c.fillStyle=color;
+  c.fillText(s,x,y,width);
+}
+function path(c,pts,color,width){
+  c.strokeStyle=color;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';
+  c.beginPath();for(const p of pts)c.lineTo(p[0],p[1]);c.stroke();
+}
+// Project radial shells with drag, depth, gravity and fading ember trails.
+const rng=createRng(2027);
+const sparks=Array.from({length:120},(_,i)=>{
+  const z=1-2*(i+.5)/120, a=2.399963*i, v=(350+rng()*120)*Math.sqrt(1-z*z);
+  return [v*Math.cos(a),v*Math.sin(a),z,1.25+rng()*.86];
+});
+function shell(c,x,y,t,color,scale){
+  if(t<-.48||t>2.15)return;
+  c.save();c.translate(x,y);c.scale(scale,scale);c.globalCompositeOperation='lighter';
+  if(t<0){
+    const h=1850*t*t;
+    path(c,[[0,h],[0,h+72]],color,3);disc(c,0,h,6,'white');c.restore();return;
+  }
+  const glow=c.createRadialGradient(0,0,0,0,0,255);
+  glow.addColorStop(0,color);glow.addColorStop(1,'transparent');
+  c.globalAlpha=.46*Math.exp(-3*t);c.fillStyle=glow;c.fillRect(-255,-255,510,510);
+  for(const [vx,vy,z,life] of sparks){
+    if(t>life)continue;
+    const pos=u=>{
+      const d=(1-Math.exp(-1.65*u))/1.65, k=1/(1-.21*z*d);
+      return [(vx*d+14*u*u)*k,(vy*d+54*u*u)*k];
+    };
+    const p=pos(t);
+    c.globalAlpha=Math.min(1,(life-t)*1.4);
+    path(c,[pos(Math.max(0,t-.16)),p],color,2.6+z);
+    disc(c,...p,2.5+z,'#ffffdf');
+  }
+  c.restore();
+}
+
+// A rotating 3D blossom and six-armed crystal suggest the seasonal themes.
+function constellation(c,age){
+  const a=age*.32, winter=.5-.5*Math.cos(.85*age);
+  c.save();c.globalCompositeOperation='lighter';
+  for(let i=0;i<180;i++){
+    const p=TAU*i/180,petal=144+53*Math.cos(5*p);
+    const q=TAU*(i%6)/6+.18, r=41+5.2*Math.floor(i/6);
+    const dx=lerp(Math.cos(p)*petal,r*Math.cos(q),winter);
+    const dy=lerp(Math.sin(p)*petal,r*Math.sin(q),winter);
+    const dz=100*Math.sin(3*p+age*.6);
+    const [x,y,k]=project(dx*Math.cos(a)-dy*Math.sin(a),dy*Math.cos(a)+dx*Math.sin(a)-500,dz);
+    const col=i%3===0?'#ffd36a':winter<.55?'#ff88bc':'#65dbff';
+    c.globalAlpha=.42;glow(c,x,y,12*k,col);
+    c.globalAlpha=.94;disc(c,x,y,3.5*k,col);
+  }
+  c.restore();
+}
+function effects(c,i,a,t){
+  c.save();
+  if(i===0){
+    water(c,a,1045,mint);
+    const u=a%10;
+    if(u<6.8)constellation(c,a);
+    else {shell(c,390,452,u-7.1,gold,1.03);shell(c,737,410,u-8.25,coral,.69)}
+  }else if(i===1){
+    c.clip(new Path2D('M100 1060 L215 294 L330 212 L485 267 L484 592 L661 592 L662 267 L809 210 L909 297 L987 1060Z'));
+    c.globalCompositeOperation='lighter';
+    for(let n=0;n<7;n++){
+      const y=1320-((a*166+152*n)%1080);
+      c.globalAlpha=.4;
+      path(c,[[0,y-238],[540,y+66],[1080,y-238]],n%2?'#46dcfe':'#ff55ad',5);
+      c.globalAlpha=.08;
+      path(c,[[0,y-238],[540,y+66],[1080,y-238]],n%2?'#46dcfe':'#ff55ad',41);
+    }
+  }else{
+    c.globalCompositeOperation='lighter';
+    for(let j=0;j<5;j++){
+      const x=540+520*Math.sin(a*1.2+j*1.3);
+      const g=c.createLinearGradient(550,780,x,0);
+      g.addColorStop(0,'#ffffff70');g.addColorStop(1,j%2?'#e540fa00':'#22bbff00');
+      c.fillStyle=g;c.beginPath();c.moveTo(476+32*j,768);c.lineTo(x-98,0);c.lineTo(x+98,0);c.fill();
+    }
+    
+  }
+  c.restore();
+}
+// Keep timing independent of frame order and avoid moving the illustrated plates.
+const camera=new PerspectiveCamera(47,1080/1920,1,6000);
+camera.position.z=2200; camera.updateMatrixWorld();
+const pv=new Vector3();
+function project(x,y,z){
+  pv.set(x,-y,z).project(camera);
+  return [540*(1+pv.x),960*(1-pv.y),2200/(2200-z)];
+}
+function glow(c,x,y,r,col){
+  const g=c.createRadialGradient(x,y,0,x,y,r);
+  g.addColorStop(0,col);g.addColorStop(1,col+'00');
+  c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
+}
+function water(c,t,y,col){
+  c.save();c.globalCompositeOperation='lighter';
+  for(let i=0;i<80;i++){
+    const x=116+(i*211%820)+Math.sin(i+t*2)*22;
+    const yy=y+i%21*5+4*Math.cos(i*3+t*3);
+    c.globalAlpha=.29*(1+Math.sin(i*4+t*2))*.5;
+    path(c,[[x,yy],[x+15+i%24,yy]],col,1+i%3);
+  }
+  c.restore();
+}
+function route(c,t,city){
+  for(const tr of tracks){
+    const p=pointOn(tr.path,built(tr,t));
+    const coords=tr.path.map(a=>[a.x,a.y]);
+    path(c,coords,'#364469',6);
+    if(t>tr.start){
+      path(c,[...coords.slice(0,p.index+1),[p.x,p.y]],tr.color,8);
+      disc(c,p.x,p.y,9,'white');
+    }
+  }
+  locs.forEach(([x,y],i)=>{
+    const active=city===i,col=areas[i][5];
+    if(active)ring(c,x,y,15,col,(t-chapters[i].start)%1.85,1.85);
+    disc(c,x,y,active?16:11,active?col:night,i<=city?col:'#a6aec6',6);
+    type(c,areas[i][0],x,y+62,active?32:28,active?col:'#b3bfd5',335,i===0?'left':i===2?'right':'center');
+  });
+}
+function frame(c,t,city){
+  const [name,venue,station,hours,panel,tint]=areas[city];
+  const [start,,heading,first,second]=cues.findLast(a=>a[0]<=t);
+  const age=t-chapters[city].start;
+  const band=art.naturalWidth/3;
+  const top=part===3&&panel===0?136:0;
+  c.fillStyle=night;c.fillRect(0,0,1080,1920);
+  c.drawImage(art,panel*band+4,0,band-8,art.naturalHeight,0,top,1080,1640);
+  effects(c,city,age,t);
+  const grad=c.createLinearGradient(0,0,0,1640);
+  for(const [u,col] of [[0,'#03091be8'],[.16,'#03091b18'],[.45,'#03091b00'],[.57,'#060d22ad'],[.70,night],[1,night]])grad.addColorStop(u,col);
+  c.fillStyle=grad;c.fillRect(0,0,1080,1640);
+  c.fillStyle=night;c.fillRect(0,1640,1080,280);
+  c.save();c.shadowColor='#02071c';c.shadowBlur=9;
+  type(c,'31 DEC 2026    /    JST',950,108,36,frost,580,'right');
+  type(c,'POCKETJP     •     0'+part,950,157,28,tint,470,'right');
+  type(c,'AI ILLUSTRATION',950,199,22,'#fff',420,'right');
+  type(c,venue,512,945,44,'white',852);
+  c.restore();
+  type(c,station+'     /     '+hours,512,1028,37,tint,886);
+  const enter=smoothstep(0,.32,t-start);
+  c.save();c.translate(0,20*(1-enter));
+  type(c,heading,512,1152,heading.length<9?127:102,frost,885);
+  type(c,first,512,1310,63,'white',884);
+  type(c,second,512,1424,62,tint,884);
+  c.restore();
+  route(c,t,city);
+  if(city>0&&age<.34){
+    c.save();const x=-220+1500*smoothstep(0,.34,age);
+    c.globalAlpha=.5;path(c,[[x,0],[x-145,1750]],tint,45);c.restore();
+  }
+}
+stage.start((time,st)=>{
+  const c=st.ctx,t=clamp(time,0,duration);
+  c.save();c.scale(st.W/1080,st.H/1920);
+  frame(c,t,cues.findLast(row=>row[0]<=t)[1]);
+  c.restore();
+});
+</script>
+</body>
+</html>
