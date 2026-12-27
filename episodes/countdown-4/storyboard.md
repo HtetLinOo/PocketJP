@@ -1,27 +1,28 @@
-# Midnight by the water · 9:16
+# Midnight by the water · Countdown 04
 
-Draft seconds before voice sync. Each caption summarizes one beat.
+Times are relative to playback after the initial trim. The dissolves into Ōji, Sumida Park and the final choice are centred at 24.40, 37.80 and 50.80 s.
 
 | Seconds | Scene | Focus | Caption |
 |---|---|---|---|
-| 0–3 | YOKOSUKA | 00:00 | ည ၁၂ နာရီတိတိမှာ မီးရှူးမီးပန်း ကြည့်ချင်လား |
-| 3–7 | YOKOSUKA | YOKOSUKA | ကနာဂါဝါခရိုင် ယိုကိုစူကာ ဆိပ်ကမ်း |
-| 7–11 | YOKOSUKA | 00:00 – 00:05 | သန်းခေါင်ယံ ၅ မိနစ်အတွင်း မီးရှူးမီးပန်း အလုံး ၅၀၀ ခန့် |
-| 11–16 | YOKOSUKA | SHIOIRI | ရှီအိုအိရိဘူတာကနေ လမ်းလျှောက် ၅ မိနစ်ခန့် |
-| 16–20 | YOKOSUKA | 18:00 | ညနေ ၆ နာရီကစပြီး တေးဂီတပွဲ အခမဲ့ကြည့်မယ် |
-| 20–25 | YOKOSUKA | MIDNIGHT | သင်္ဘောဥဩသံနဲ့အတူ မီးရှူးမီးပန်းတွေ ပစ်ဖောက်မယ် |
-| 25–30 | ŌJI | ŌJI | ဂျပန်ရိုးရာပွဲ ကြည့်ချင်ရင် အိုးဂျိဘူတာနားကို သွားပါ |
-| 30–34 | ŌJI | 00:00 | သန်းခေါင်မှာ စထွက်မယ် လူ ၃၀၀ လောက် ပါဝင်မယ် |
-| 34–39 | ŌJI | FOX PARADE | မြေခွေးမျက်နှာဖုံးတွေတပ် မီးပုံးတွေကိုင်ပြီး လှည့်လည်မယ် |
-| 39–43 | ŌJI | ¥0 | လမ်းဘေးကနေ အခမဲ့ ကြည့်နိုင်ပါတယ် |
-| 43–47 | SUMIDA PARK | ASAKUSA | ကိုယ့်အဖွဲ့နဲ့ကိုယ် နှစ်သစ်ကြိုချင်ရင် |
-| 47–51 | SUMIDA PARK | SUMIDA PARK | အာဆာကူဆာဘက်က ဆုမိဒါမြစ်ကမ်းဘေးကို သွားပါ |
-| 51–55 | SUMIDA PARK | 00:00 – 06:00 | သန်းခေါင်ကနေ မနက် ၆ နာရီအထိ |
-| 55–60 | SUMIDA PARK | SKYTREE | နှစ်သစ်ကူး မီးအလှကို ပန်းခြံကနေ အခမဲ့ ကြည့်မယ် |
-| 60–64 | SUMIDA PARK | 2027 | မီးရှူးမီးပန်း၊ မြေခွေးလှည့်ပွဲ ဒါမှမဟုတ် Skytree လား |
-| 64–67 | SUMIDA PARK | YOUR PICK | ဘယ်တစ်ခုကို ရွေးမလဲ ပြောပြခဲ့ပါဦး |
+| 0.00–3.70 | YOKOSUKA | 00:00 | ည ၁၂ နာရီတိတိမှာ မီးရှူးမီးပန်း ကြည့်ချင်လား |
+| 3.70–6.73 | YOKOSUKA | YOKOSUKA | ကနာဂါဝါခရိုင်က ယိုကိုစူကာဆိပ်ကမ်းကို သွားပါ |
+| 6.73–10.57 | YOKOSUKA | 00:00 – 00:05 | ၅ မိနစ်အတွင်း မီးရှူးမီးပန်း အလုံး ၅၀၀ ခန့် |
+| 10.57–15.67 | YOKOSUKA | SHIOIRI | ရှီအိုအိရိဘူတာကနေ ပန်းခြံအထိ လမ်းလျှောက် ၅ မိနစ်ခန့် |
+| 15.67–19.97 | YOKOSUKA | 18:00 | ညနေ ၆ နာရီကစပြီး တေးဂီတပွဲ အခမဲ့ကြည့်လို့ရတယ် |
+| 19.97–24.40 | YOKOSUKA | MIDNIGHT | သင်္ဘောဥဩသံတွေနဲ့အတူ မီးရှူးမီးပန်းတွေ ပစ်ဖောက်မယ် |
+| 24.40–27.60 | ŌJI | FOX PARADE | တိုကျိုမြို့ထဲမှာ ဂျပန်ရိုးရာပွဲ ကြည့်ချင်ရင် |
+| 27.60–29.47 | ŌJI | ŌJI | အိုးဂျိဘူတာနားကို သွားပါ ဘူတာကနေ လမ်းလျှောက် ၇ မိနစ်ခန့် |
+| 29.47–31.60 | ŌJI | 00:00 | ည ၁၂ နာရီမှာ စထွက်မယ် လူ ၃၀၀ လောက် ပါဝင်မယ် |
+| 31.60–35.23 | ŌJI | 王子 狐の行列 | မြေခွေးမျက်နှာဖုံးတွေတပ် မီးပုံးတွေကိုင်ပြီး လှည့်လည်မယ် |
+| 35.23–37.80 | ŌJI | ¥0 | လမ်းဘေးကနေ အခမဲ့ ကြည့်လို့ရပါတယ် |
+| 37.80–40.60 | SUMIDA PARK | ASAKUSA | သူငယ်ချင်းတွေနဲ့ ကိုယ့်ဘာသာ Countdown လုပ်ချင်ရင် |
+| 40.60–43.93 | SUMIDA PARK | SUMIDA PARK | အာဆာကူဆာဘက်က ဆုမိဒါပန်းခြံကို ရွေးလို့ရတယ် |
+| 43.93–46.10 | SUMIDA PARK | 00:00 – 06:00 | သန်းခေါင်ယံကနေ မနက် ၆ နာရီအထိ |
+| 46.10–50.80 | SUMIDA PARK | SKYTREE | နှစ်သစ်ကူး မီးအလှကို မြစ်ကမ်းဘေးက ကြည့်လို့ရတယ် |
+| 50.80–54.20 | RECAP | 2027 | မီးရှူးမီးပန်း၊ မြေခွေးလှည့်ပွဲ ဒါမှမဟုတ် Skytree လား |
+| 54.20–57.50 | RECAP | YOUR PICK | သင်ဆိုရင် ဘယ်တစ်ခုကို ရွေးမလဲ |
 
-67–70 seconds • PocketJP banner. Existing watermark throughout.
+57.50–60.50 seconds • PocketJP banner. Existing watermark throughout.
 
 Original generated triptych in public/images/countdown-4/midnight.webp. These are AI illustrations, labelled on screen. Left, center, right. Projected shells with drag and gravity, swaying lanterns in depth and a river shimmer. The animation suggests the mood, not the actual number of shells. The pulse line tracks the three choices in story order. It does not show a rail route.
 
