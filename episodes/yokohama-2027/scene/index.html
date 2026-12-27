@@ -281,8 +281,8 @@ function wheel(t){
   }
 }
 function skyline(t){plate(0,215,1000);wheel(t)}
-function question(t){
-  skyline(t);
+function question(t,clock){
+  skyline(clock);
   // Use only the text supplied by the viewer. No fabricated name or profile.
   const u=Easing.easeOutCubic(t/.42);
   c.save();c.translate(0,25*(1-u));
@@ -295,8 +295,8 @@ function question(t){
     type('နှစ်ကူးည ရထားချိန်',85,1360,77,gold,854);
   });
 }
-function dates(t){
-  skyline(t);
+function dates(t,clock){
+  skyline(clock);
   box(74,1010,887,402,28,'#102f4c');
   tag('NEW YEAR   /   JST',120,1073,mint);
   type('ဒီဇင်ဘာ ၃၁ ည',119,1156,66,white,752);
@@ -427,8 +427,8 @@ function warning(t){
     type('တိုးမပေးပါ',138,1371,50,white,780);
   });
 }
-function recap(t){
-  skyline(t);
+function recap(t,clock){
+  skyline(clock);
   wash(600,550,'rgba(7,25,47,0)',ink);
   tag('COUNTDOWN   /   YOKOHAMA',87,1092,mint);
   type('အပြန်ရထားချိန်',87,1202,77,gold,851);
@@ -437,20 +437,36 @@ function recap(t){
 const draw=[question,dates,t=>train(t,0),t=>board(lines[0],t),t=>board(lines[1],t),
   t=>train(t,2),t=>board(lines[2],t),warning,recap];
 const frames=Object.values(cue);
+// Separate opaque layers avoid a dip to black or an additive white flash.
+// Rebuild both from the requested time, even if the renderer seeks backwards.
+const outgoing=document.createElement('canvas');
+outgoing.width=1080;
+outgoing.height=1920;
+const layer=outgoing.getContext('2d',{alpha:false});
+function paint(i,f){
+  c.save();
+  box(0,0,1080,1920,0,ink);
+  draw[i](Math.max(0,f-frames[i])/30,f/30);
+  c.restore();
+}
 stage.start(t=>{
   const f=Math.min(cue.end-1,Math.round(t*30));
   const i=frames.findLastIndex(v=>v<=f);
-  const local=(f-frames[i])/30;
-  c.save();box(0,0,1080,1920,0,ink);
-  draw[i](local);
-  top(t);
-  // A short moving stripe marks a chapter boundary without hiding the board.
-  if(i>0&&local<.42){
-    const u=local/.42;
-    const y=218+1450*Easing.easeOutQuad(u);
-    c.globalAlpha=1-u;
-    line(80,y,949,y,8,mint);
+  const next=frames.findIndex((cut,k)=>k>0&&k<draw.length&&f>cut-7&&f<cut+5);
+  if(next===-1){
+    paint(i,f);
+  }else{
+    const cut=frames[next];
+    paint(next-1,f);
+    layer.drawImage(c.canvas,0,0);
+    paint(next,f);
+    c.save();
+    c.globalAlpha=1-smoothstep(cut-7,cut+5,f);
+    c.drawImage(outgoing,0,0);
+    c.restore();
   }
+  c.save();
+  top(f/30);
   c.restore();
 });
 </script>
