@@ -1,20 +1,18 @@
-# Yokohama night trains • provisional storyboard
+# Yokohama night trains • voice edition
 
-Portrait 1080 × 1920, 30 fps. Numbers below are editorial seconds. Replace cue positions in scene/timing.js after listening to the recording. Dialogue captions are intentionally empty until the words are known.
+Portrait 1080 × 1920, 30 fps. Frame ranges use exclusive ends. The source starts 18 frames into the original recording. Episode captions use the same post-trim timeline as scene/timing.js.
 
-| Time | Picture and message |
+| Frames | Picture and voice |
 | --- | --- |
-| 0–6.5 | Anonymous viewer question over the harbour, a rotating wheel with level gondolas and moving lights. |
-| 6.5–11.2 | Midnight date change, Dec 31 to Jan 1 in Japan. |
-| 11.2–15 | Blue commuter train and Keihin-Tōhoku / Negishi station sign. |
-| 15–26.7 | Blue diagram grows north, with selected stations and the range of overnight intervals. |
-| 26.7–37 | Yokosuka diagram south to Zushi. The reverse departure times appear below the outbound pair. |
-| 37–42 | Elevated city railway and Shibuya to Yokohama direction. |
-| 42–50 | Red route, selected times and separate departure and arrival labels. One local, all stops. |
-| 50–57.5 | Underground platform and Minatomirai warning. |
-| 57.5–63 | Harbour return, check the trip home, viewer question. |
-| 63–66 | Existing PocketJP banner and follow animation. |
-
-The project logo stays at top left. The display uses fixed facts rather than an inferred transcript. Times, stop names and routes are drawn in code. Line diagrams indicate selected stops in order, not geography or travel speed.
+| 0–125 | The viewer question is visual only. Narration opens on the Yokohama area. |
+| 125–213 | New Year date change under the train service introduction. |
+| 213–336 | Blue train and JR Keihin-Tōhoku / Negishi introduction. |
+| 336–672 | The route reaches Sakuragichō, Yokohama, Kawasaki, Tokyo and Ōmiya to the narration. The interval follows the time window. |
+| 672–926 | Yokosuka Line to Zushi. Return times are supplementary on-screen information. |
+| 926–1047 | Shibuya to Yokohama illustration. |
+| 1047–1293 | One extra Tōyoko local. The highlight shifts from departure to arrival. |
+| 1293–1518 | Minatomirai warning in two steps. |
+| 1518–1650 | Harbour reminder to check the return train and a short hold. |
+| 1650–1740 | PocketJP banner. |
 
 Original AI travel illustrations for this short are in public/images/yokohama-2027/rail.webp. Its four panels are the skyline, blue commuter train, red-striped train and fictional underground platform. These are illustrative scenes, not actual station footage. The light wheel, passing train, route growth, markers, timetable and titles are procedural. No music, voice synthesis or third-party footage. Credits and license are linked in STATUS.md.
