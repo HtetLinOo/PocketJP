@@ -1,0 +1,20 @@
+{
+  "title": "PocketJP • Yokohama | New Year trains 2026 → 2027",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg"
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "metro-line-growth",
+      "frames": 1980,
+      "source": "local",
+      "outroFrames": 90
+    }
+  ],
+  "captions": []
+}

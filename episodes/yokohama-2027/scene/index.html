@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Yokohama • New Year trains</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { CatmullRomCurve3, Vector3 } from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, lerp, smoothstep, Easing } from "/core/runtime/motion.js";
+
+
+import {cue} from './timing.js';
+// Adapted from doorlessai/explainer-video, metro-line-growth (MIT).
+// Each line has its own schematic projection. Never invent intermediate stops.
+const stage=new ExplainerStage({id:'yokohama-2027',title:document.title,duration:cue.end/30,
+  fps:30,bg:'#06152b',chapters:Object.keys(cue).slice(0,-1).map((title,i)=>({
+    title,start:cue[title]/30,end:Object.values(cue)[i+1]/30}))});
+const c=stage.ctx;
+const art=new Image();
+art.src=new URL('../../../../images/yokohama-2027/rail.webp',document.baseURI).href;
+await art.decode();
+const COLORS={blue:'#007fba',navy:'#2554ab',red:'#d33948'};
+const lines=[
+ {id:'blue',code:'JK',accent:'#73ddff',jp:'京浜東北・根岸線',en:'Keihin-Tōhoku / Negishi',
+  stops:[['桜木町','Sakuragichō'],['横浜','Yokohama'],['川崎','Kawasaki'],['東京','Tokyo'],['大宮','Ōmiya']],
+  points:[[218,1110],[290,971],[430,828],[553,687],[656,545]],travel:5.3},
+ {id:'navy',code:'JO',accent:'#a9c6ff',jp:'横須賀線',en:'Yokosuka Line',
+  stops:[['横浜','Yokohama'],['戸塚','Totsuka'],['大船','Ōfuna'],['鎌倉','Kamakura'],['逗子','Zushi']],
+  points:[[410,545],[294,687],[240,828],[300,971],[444,1110]],travel:4.2},
+ {id:'red',code:'TY',accent:'#ff9795',jp:'東横線',en:'Tōyoko Line',
+  stops:[['渋谷','Shibuya','01:15'],['自由が丘','Jiyūgaoka','01:29'],['武蔵小杉','Musashi-kosugi','01:37'],['菊名','Kikuna','01:49'],['横浜','Yokohama','02:00']],
+  points:[[278,545],[216,687],[245,828],[312,971],[332,1110]],travel:3.8}
+];
+const stations=new Map();
+let tracks=[];
+function pointOn(path, d) {
+  let lo = 0, hi = path.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo], b = path[hi], u = clamp((d - a.d) / (b.d - a.d));
+  return { x: lerp(a.x,b.x,u), y: lerp(a.y,b.y,u), index: lo };
+}
+
+function measure([color, start, end, ...points]) {
+  const curve = new CatmullRomCurve3(points.map(([x,y]) => new Vector3(x,y,0)), false, "centripetal");
+  const path = [], stops = [0];
+  let d = 0;
+  for (let i = 1; i < points.length; i++) {
+    const samples = Math.ceil(curve.points[i-1].distanceTo(curve.points[i]) / 2);
+    for (let k = i === 1 ? 0 : 1; k <= samples; k++) {
+      const {x,y} = curve.getPoint((i-1 + k/samples) / (points.length-1));
+      const prev = path.at(-1);
+      if (prev) d += Math.hypot(x-prev.x, y-prev.y);
+      path.push({x,y,d});
+    }
+    stops.push(d);
+  }
+  for (const distance of stops) {
+    const {x,y} = pointOn(path,distance), key = Math.round(x) + "," + Math.round(y);
+    if (!stations.has(key)) stations.set(key, {x,y,lines: new Map(), degree: 0});
+    const s = stations.get(key);
+    const time = lerp(start,end,distance/d);
+    if (time < (s.lines.get(color)?.time ?? Infinity)) {
+      const a = pointOn(path, distance-4), b = pointOn(path, distance+4);
+      s.lines.set(color, {color: COLORS[color], time, bearing: Math.atan2(b.y-a.y,b.x-a.x)});
+    }
+    s.degree += distance === 0 || distance === d ? 1 : 2;
+  }
+  return { color: COLORS[color], start, end, path, stops, length: d };
+}
+
+function built(track,t) {
+  const {start,end,length,stops} = track;
+  if (t >= end) return length;
+  if (t <= start) return 0;
+  const d = length * (t-start)/(end-start);
+  const i = stops.findIndex(stop => stop > d);
+  const a = stops[i-1], b = stops[i];
+  // A short deceleration on approach, with no dwell or jump in the counter.
+  const u = (d-a)/(b-a);
+  return lerp(a,b,lerp(u, smoothstep(0,1,u), 0.36));
+}
+
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+
+function ring(c,x,y,r,color,age,duration) {
+  if (age < 0 || age >= duration) return;
+  const u = age/duration;
+  c.save();
+  c.globalAlpha = 0.74*(1-u)**2;
+  disc(c,x,y,r*(1.1+2.8*Easing.easeOutQuad(u)),null,color,r*0.35*(1-0.65*u));
+  c.restore();
+}
+
+// Project the key light onto the curved enamel rim. Sample the GGX
+// reflection once, retaining vector edges at every scale.
+const rimLight = Array.from({length:17},(_,i) => {
+  const u = i/16, angle = (1-2*u)*Math.PI/2;
+  const nh = Math.max(0,Math.cos(angle-0.54));
+  const a2 = 0.49**4;
+  const ggx = a2/(Math.PI*(1+(a2-1)*nh*nh)**2);
+  const v = Math.round(7 + 6.5*ggx);
+  return [u,`rgb(${v},${v+1},${v+4})`];
+});
+
+function platform(c,s,scale,radius,half,bearing,portrait) {
+  c.save();
+  c.translate(s.x,s.y);
+  c.scale(scale,scale);
+  c.rotate(bearing);
+  // Keep the light fixed in screen space when the atlas turns.
+  const angle = bearing + (portrait ? Math.PI/2 : 0);
+  const dx = Math.cos(0.93-angle), dy = Math.sin(0.93-angle);
+  const extent = radius + half*Math.abs(dx);
+  const rim = c.createLinearGradient(-dx*extent,-dy*extent,dx*extent,dy*extent);
+  for (const [u,color] of rimLight) rim.addColorStop(u,color);
+  for (const [r,paint] of [[radius,rim],[radius*0.64,"#fff"]]) {
+    c.fillStyle = paint;
+    c.beginPath();
+    c.roundRect(-half-r,-r,2*(half+r),2*r,r);
+    c.fill();
+  }
+  c.restore();
+}
+
+function network(c,t,zoom,portrait) {
+  const unit = zoom ** -0.42, width = 18*unit;
+  const fronts = [];
+  let distance = 0, count = 0;
+  c.lineJoin = c.lineCap = "round";
+  for (const route of tracks) {
+    const d = built(route,t);
+    if (!d) continue;
+    distance += d;
+    const tip = pointOn(route.path,d);
+    const path = new Path2D();
+    path.moveTo(route.path[0].x,route.path[0].y);
+    for (let i=1; i<=tip.index; i++) path.lineTo(route.path[i].x,route.path[i].y);
+    path.lineTo(tip.x,tip.y);
+    fronts.push({path,tip,route,d});
+  }
+
+  // Lay all the casings first. Adjacent sections of the same service
+  // should read as a single ribbon, including at old construction seams.
+  c.save();
+  c.translate((portrait ? 1.55 : 0.8)*unit,(portrait ? -0.8 : 1.55)*unit);
+  c.strokeStyle = "rgba(26,41,56,0.24)";
+  c.lineWidth = width+2.4*unit;
+  for (const {path} of fronts) c.stroke(path);
+  c.restore();
+  c.strokeStyle = "rgba(255,255,255,0.88)";
+  c.lineWidth = width+2.2*unit;
+  for (const {path} of fronts) c.stroke(path);
+  c.lineWidth = width;
+  for (const {path,route} of fronts) {
+    c.strokeStyle = route.color;
+    c.stroke(path);
+  }
+  for (const {tip,route,d} of fronts) {
+    if (t >= route.end) continue;
+    const {color,stops} = route;
+    disc(c,tip.x,tip.y,(13+2.8*Math.sin(t*TAU*1.6))*unit,color+"2a");
+    // Hand off to the white station dot instead of stacking two outlines.
+    const gap = Math.min(...stops.map(stop => Math.abs(stop-d)));
+    c.save();
+    c.globalAlpha = smoothstep(7,14,gap/unit);
+    disc(c,tip.x,tip.y,7*unit,color,"#fff",1.8*unit);
+    c.restore();
+  }
+
+  for (const s of stations.values()) {
+    const [first,second,third] = s.arrivals;
+    if (t < first.time) continue;
+    count++;
+    const transfer = second && t >= second.time;
+    const scale = unit*(1+0.24*Math.sin(Math.PI*clamp((t-first.time)/0.2)));
+    if (!transfer && s.degree !== 1) {
+      disc(c,s.x,s.y,11*scale,"#fff",first.color,4*unit);
+      continue;
+    }
+    if (transfer) {
+      for (const {time,color} of s.arrivals.slice(1)) {
+        ring(c,s.x,s.y,10*unit,color,t-time,1.05);
+        ring(c,s.x,s.y,10*unit,color,t-time-0.22,0.84);
+      }
+    } else {
+      ring(c,s.x,s.y,8*unit,first.color,t-first.time,0.82);
+    }
+    // Elongate shared platforms at shallow crossings and three-line hubs.
+    const triple = third && t >= third.time;
+    const shared = transfer && Math.abs(Math.cos(first.bearing-second.bearing)) > 0.68;
+    const half = triple ? 6 : shared ? 4.3 : 0;
+    platform(c,s,scale,transfer ? 16 : 15,half,half ? first.bearing : 0,portrait);
+  }
+  return {distance,count};
+}
+
+for(const l of lines){
+  stations.clear();
+  const track=measure([l.id,0,l.travel,...l.points]);
+  for(const stop of stations.values())stop.arrivals=[...stop.lines.values()];
+  l.track=track;l.nodes=Array.from(stations.entries());
+}
+const white='#f8faf9',ink='#07192f',gold='#ffd578',muted='#b2c9dc',mint='#81efd3';
+const face='"Segoe UI","Yu Gothic UI","Meiryo","Myanmar Text","Noto Sans Myanmar",sans-serif';
+const mono='Consolas,"Courier New",monospace';
+const box=(x,y,w,h,r,fill)=>{
+  c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill();
+};
+function type(s,x,y,size,color=white,max=900,align='left',weight=700,font=face){
+  c.fillStyle=color;c.font=weight+' '+size+'px '+font;
+  c.textBaseline='middle';c.textAlign=align;
+  c.fillText(s,x,y,max);
+}
+function line(x,y,X,Y,width,color){
+  c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.lineWidth=width;c.strokeStyle=color;c.stroke();
+}
+function wash(y,h,from,to){
+  const g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,from);g.addColorStop(1,to);
+  c.fillStyle=g;c.fillRect(0,y,1080,h);
+}
+function fade(u,fn){
+  c.save();c.globalAlpha*=clamp(u);c.translate(0,28*(1-clamp(u)));fn();c.restore();
+}
+function tag(s,x,y,color=gold){
+  type(s,x,y,32,color,800,'left',700,mono);
+}
+function top(t){
+  box(0,0,1080,216,0,ink);
+  tag('YOKOHAMA   /   02',226,117);
+  type('2026.12.31   —   2027.01.01',226,171,31,muted,694,'left',600,mono);
+  const scale=clamp(t/(cue.end/30));
+  line(85,216,950,216,4,'#1a3750');
+  line(85,216,85+865*scale,216,5,mint);
+  disc(c,85+865*scale,216,7,mint);
+}
+// Art is a static four-panel illustration. All moving geometry is drawn live.
+function plate(n,y,h){
+  const q=art.naturalWidth/2,side=q-8;
+  const sw=Math.min(side,side*1080/h),sh=sw*h/1080;
+  c.drawImage(art,(n%2)*q+(q-sw)/2,Math.floor(n/2)*q+(q-sh)/2,sw,sh,0,y,1080,h);
+  wash(y,155,ink,'rgba(7,25,47,0)');
+  wash(y+h-265,266,'rgba(7,25,47,0)',ink);
+}
+function wheel(t){
+  c.save();c.translate(785,725);
+  const r=169;
+  for(const sign of [-1,1]){
+    line(0,0,sign*100,222,13,'#132849');line(0,0,sign*100,222,4,'#ffe0bb');
+  }
+  disc(c,0,0,r,null,'#331d4b',12);
+  disc(c,0,0,r,null,'#ffb2d6',6);
+  disc(c,0,0,r-17,null,'#91e7ff',3);
+  for(let i=0;i<36;i++){
+    const a=TAU*(i/36+t/780),x=Math.cos(a),y=Math.sin(a);
+    const hue=175+140*(.5+.5*Math.sin(i*TAU/12+t*2));
+    const col='hsl('+hue+' 100% 76%)';
+    line(x*15,y*15,x*(r-15),y*(r-15),2.6,col);
+    line(x*(r-15),y*(r-15),Math.cos(a+TAU/36)*r,Math.sin(a+TAU/36)*r,2,'#fff2');
+    line(x*r,y*r,x*r,y*r+9,2,'#190f36');
+    box(x*r-7,y*r+5,14,12,4,'#12243f');
+    box(x*r-5,y*r+6,10,6,2,col);
+    disc(c,x*r,y*r,3.8,col);
+  }
+  disc(c,0,0,18,'#172644',white,3);disc(c,0,0,8,gold);c.restore();
+  for(let i=0;i<29;i++){
+    const x=690+(i*41)%235+9*Math.sin(t*3+i);
+    line(x,964+(i*23)%99,x+7+(i*7)%29,964+(i*23)%99,2.8,'rgba(255,205,142,'+(.16+.15*Math.sin(i+3*t))+')');
+  }
+}
+function skyline(t){plate(0,215,1000);wheel(t)}
+function question(t){
+  skyline(t);
+  // Use only the text supplied by the viewer. No fabricated name or profile.
+  const u=Easing.easeOutCubic(t/.42);
+  c.save();c.translate(0,25*(1-u));
+  box(82,1028,862,206,43,white);
+  c.fillStyle=white;c.beginPath();c.moveTo(158,1225);c.lineTo(135,1265);c.lineTo(222,1220);c.fill();
+  type('COMMENT',134,1080,29,'#1b6172',650,'left',800,mono);
+  type('Yokohama ဘက်ကရောရှင့်',134,1161,58,ink,768);
+  c.restore();
+  fade(smoothstep(.5,1,t),()=>{
+    type('နှစ်ကူးည ရထားချိန်',85,1374,79,gold,854);
+    type('横浜   •   YOKOHAMA',88,1497,46,white,830);
+  });
+}
+function dates(t){
+  skyline(t);
+  box(74,1040,887,466,28,'#102f4c');
+  tag('NEW YEAR   /   JST',120,1110,mint);
+  type('ဒီဇင်ဘာ ၃၁ ည',119,1208,70,white,752);
+  line(120,1301,897,1301,2,'#466078');
+  fade(smoothstep(.25,.66,t),()=>type('ဇန်နဝါရီ ၁ မနက်',119,1400,72,gold,776));
+}
+function lineTitle(l){
+  box(85,283,111,111,29,l.accent);
+  type(l.code,140,340,54,ink,101,'center',900,mono);
+  type(l.jp,230,307,59,white,700);
+  type(l.en,232,385,37,l.accent,680);
+}
+function train(t,i){
+  const l=lines[i];
+  plate(i===0?1:2,424,834);lineTitle(l);
+  type(i===0?'桜木町  ↔  大宮':'渋谷  →  横浜',85,1300,80,white,850);
+  type(i===0?'Sakuragichō   /   Ōmiya':'Shibuya   /   Yokohama',87,1400,48,l.accent,842);
+  const u=Easing.easeOutCubic(t/2);
+  line(90,1490,925,1490,8,'#314661');
+  line(90,1490,90+835*u,1490,9,l.accent);
+  disc(c,90+835*u,1490,13,l.accent,white,4);
+  if(i===2)type('အထူးရထား တစ်စီးတည်း',88,1580,43,gold,810);
+}
+function schematic(l,t){
+  // Railway diagram, not a geographic street map. Only selected stops labeled.
+  c.save();
+  c.beginPath();c.roundRect(75,462,873,734,32);c.clip();
+  box(75,462,873,734,32,'#f5f4ec');
+  for(let x=75;x<960;x+=42)line(x,462,x,1200,1,'#d8e3de');
+  for(let y=462;y<1200;y+=42)line(75,y,950,y,1,'#d8e3de');
+  const r=l.track;
+  const outline=new Path2D();
+  outline.moveTo(r.path[0].x,r.path[0].y);
+  for(const p of r.path)outline.lineTo(p.x,p.y);
+  c.lineWidth=14;c.strokeStyle='#c6d1da';c.stroke(outline);
+  stations.clear();for(const [key,value] of l.nodes)stations.set(key,value);
+  tracks=[r];
+  network(c,t,1,false);
+  for(let n=0;n<l.stops.length;n++){
+    const [x,y]=l.points[n], [jp,en,time]=l.stops[n];
+    const age=t-r.stops[n]/r.length*l.travel;
+    const align=l.id==='blue'&&n>2?'right':'left';
+    const tx=x+(align==='right'?-51:51);
+    if(age<0)disc(c,x,y,10,white,'#9cafba',4);
+    else ring(c,x,y,17,r.color,age,1.05);
+    type(jp,tx,y-21,48,age<0?'#546578':ink,340,align);
+    type(en,tx,y+33,31,'#385273',348,align,600);
+    if(time)type(time,895,y,43,age>=0?'#bd2235':'#5d6975',151,'right',700,mono);
+  }
+  c.restore();
+}
+function numbers(value,x,y,size,max,color){
+  type(value,x,y,size,color,max,'left',700,mono);
+}
+// Timed train silhouette below the fare-board area. This is decorative,
+// separate from the measured diagram, and never indicates a specific stop.
+function nightTrain(l,t){
+  c.save();
+  c.beginPath();c.rect(0,1650,1080,130);c.clip();
+  for(let i=0;i<50;i++)box(i*24,1754,15,5,1,'#2d475a');
+  line(0,1750,1080,1750,3,'#617990');
+  const p=clamp((t-l.travel+.8)/(l.id==='red'?4.8:6.45));
+  c.translate(-82+2210*(p*.84+.16*p*p),1686);
+  for(let k=0;k<5;k++){
+    const x=-k*199;
+    for(const ax of [x+29,x+165])disc(c,ax,54,9,'#172537','#728295',2);
+    box(x,0,194,52,[8,k===0?24:8,5,5],'#b6c6d0');
+    box(x+10,-4,140,5,2,'#849da8');
+    box(x,35,194,9,1,COLORS[l.id]);
+    for(let j=0;j<7;j++){
+      const a=x+6+26*j;
+      box(a,8,21,20,3,'#284156');
+      box(a+2,10,17,16,2,(j+k)%5===0?'#7497ad':'#ffe2a1');
+      if(j===2||j===5)line(a-3,5,a-3,49,1,'#2b4762');
+    }
+    if(k===0){disc(c,x+188,44,4,'#fff3cf');disc(c,x+188,44,14,'#fff3cf35')}
+  }
+  c.restore();
+}
+function board(l,t){
+  nightTrain(l,t);
+  lineTitle(l);
+  schematic(l,t);
+  const x=87;
+  if(l.id==='blue'){
+    type('အထူးရထား ပြေးဆွဲချိန်',x,1270,41,l.accent,832);
+    numbers('01:00 – 04:00',x-5,1385,100,842,white);
+    type('မိနစ် ၁၀ မှ ၈၀ ခြား',x,1494,56,gold,830);
+    type('ခန့်မှန်းချိန်  •  အဓိကဘူတာများသာ',x,1602,34,muted,840);
+  }else if(l.id==='navy'){
+    type('横浜  →  逗子',x,1271,44,l.accent,445);
+    type('ခန့်မှန်းထွက်ချိန်',915,1271,33,muted,360,'right');
+    numbers('02:30   04:00',x,1360,87,823,white);
+    line(x,1421,925,1421,2,'#365069');
+    fade(smoothstep(3.6,4.1,t),()=>{
+      type('逗子  →  横浜',x,1487,42,l.accent,519);
+      type('အပြန်',914,1487,36,gold,230,'right');
+      numbers('01:30   03:10',x,1573,77,820,white);
+    });
+  }else{
+    type('渋谷  ထွက်',x,1290,46,l.accent,375);
+    type('横浜  ရောက်',565,1290,46,l.accent,370);
+    numbers('01:15',x-5,1410,112,347,white);
+    type('→',491,1400,70,gold,90,'center');
+    numbers('02:00',558,1410,112,360,white);
+    type('တစ်စီးသာ  •  ဘူတာတိုင်းရပ်',x,1540,49,gold,840);
+  }
+}
+function warning(t){
+  plate(3,382,782);
+  type('みなとみらい線',86,314,70,white,855);
+  type('Minatomirai Line',85,1149,56,muted,860);
+  box(86,1233,15,282,7,'#ff7871');
+  type('ညလုံးပေါက် မပြေးပါ',138,1292,68,gold,785);
+  fade(smoothstep(.75,1.25,t),()=>{
+    type('နောက်ဆုံးရထားချိန်လည်း',138,1413,53,white,782);
+    type('တိုးမပေးပါ',138,1507,53,white,780);
+  });
+}
+function recap(t){
+  skyline(t);
+  wash(594,550,'rgba(7,25,47,0)',ink);
+  type('အပြန်ရထားချိန်',87,1110,77,gold,851);
+  type('ကြိုစစ်ထားပါနော်',87,1233,74,white,853);
+  fade(smoothstep(.9,1.4,t),()=>{
+    line(89,1352,935,1352,2,'#41617c');
+    type('နောက်ထပ် ဘယ်မြို့အတွက်',87,1445,46,mint,843);
+    type('သိချင်သေးလဲ?',87,1537,50,white,843);
+  });
+}
+const draw=[question,dates,t=>train(t,0),t=>board(lines[0],t),t=>board(lines[1],t),
+  t=>train(t,2),t=>board(lines[2],t),warning,recap];
+const frames=Object.values(cue);
+stage.start(t=>{
+  const f=Math.min(cue.end-1,Math.round(t*30));
+  const i=frames.findLastIndex(v=>v<=f);
+  const local=(f-frames[i])/30;
+  c.save();box(0,0,1080,1920,0,ink);
+  draw[i](local);
+  top(t);
+  // A short moving stripe marks a chapter boundary without hiding the board.
+  if(i>0&&local<.42){
+    const u=local/.42;
+    const y=218+1450*Easing.easeOutQuad(u);
+    c.globalAlpha=1-u;
+    line(80,y,949,y,8,mint);
+  }
+  c.restore();
+});
+</script>
+</body>
+</html>
