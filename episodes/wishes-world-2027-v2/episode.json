@@ -1,0 +1,21 @@
+{
+  "title": "PocketJP · ကမ္ဘာတစ်ဝန်းက မြန်မာတွေအတွက် နှစ်သစ်ဆုတောင်း ၂၀၂၇ · v2",
+  "format": "portrait",
+  "fps": 30,
+  "voice": "audio/wishes-world-2027.mp3",
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg",
+    "outroSeconds": 2
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "3d-globe-network",
+      "frames": 1800,
+      "source": "local",
+      "outroFrames": 60
+    }
+  ],
+  "captions": []
+}

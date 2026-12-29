@@ -1,0 +1,1355 @@
+<!doctype html>
+<html lang="my">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Homeward Light · PocketJP 2027 · v2</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, createRng, noise2D, smoothstep } from "/core/runtime/motion.js";
+
+// PocketJP adaptation of the MIT 3d-globe-network stage. The final 60
+// frames belong to the shared brand outro, with the music continuing.
+const st=new ExplainerStage({id:'wishes-world-2027-v2',title:document.title,duration:58,aspect:'9:16',fps:30,bg:'#04102c'});
+const W=1080,H=1920,c=st.ctx;
+// start controls the painting and caption, arrival marks the aircraft touchdown.
+const stops=[
+  {id:'bagan',city:'BAGAN',country:'မြန်မာပြည်',lon:94.86,lat:21.17,start:0,arrival:2,
+    lines:["ကမ္ဘာကြီးရဲ့ ဘယ်နေရာမှာပဲ","ရောက်နေပါစေ…"]},
+  {id:'bangkok',city:'BANGKOK',country:'ထိုင်း',lon:100.5,lat:13.75,start:4,arrival:5,
+    lines:["နေထိုင်ကြတဲ့ နိုင်ငံတွေ","မတူကြသလို…"]},
+  {id:'kl',city:'KUALA LUMPUR',country:'မလေးရှား',lon:101.69,lat:3.14,start:8,arrival:9,
+    lines:["နှစ်သစ်ကို ကြိုဆိုကြတဲ့","အချိန်တွေလည်း မတူကြပါဘူး။"]},
+  {id:'singapore',city:'SINGAPORE',country:'စင်ကာပူ',lon:103.82,lat:1.29,start:12,arrival:13,
+    lines:["ဒါပေမဲ့ နှစ်သစ်ကူးညမှာ","အရင်ဆုံး သတိရမိတာက…"]},
+  {id:'seoul',city:'SEOUL',country:'တောင်ကိုရီးယား',lon:126.98,lat:37.56,start:16,arrival:17,
+    lines:["“အိမ်ကလူတွေ အိပ်ပြီလား…”"]},
+  {id:'tokyo',city:'TOKYO',country:'ဂျပန်',lon:139.69,lat:35.68,start:20,arrival:21,
+    lines:["နှစ်သစ်ဆုတောင်းပေးဖို့","အိမ်ကို ဖုန်းခေါ်လိုက်တော့…"]},
+  {id:'sydney',city:'SYDNEY',country:'ဩစတြေးလျ',lon:151.21,lat:-33.87,start:24,arrival:24.75,
+    lines:["“သားရေ… နေကောင်းရဲ့လား”","“ထမင်းရော စားပြီးပြီလား” တဲ့။"]},
+  {id:'nyc',city:'NEW YORK',country:'အမေရိကန်',lon:-74,lat:40.71,start:29,arrival:30.75,
+    lines:["နှစ်တွေ ဘယ်လောက်ပြောင်းပြောင်း","အမေ့မေးခွန်းလေးကတော့ အတူတူပါပဲ။"]},
+  {id:'london',city:'LONDON',country:'ဗြိတိန်',lon:-0.12,lat:51.5,start:34,arrival:35.2,
+    lines:["ဘယ်လောက်ဝေးဝေး","ရောက်နေပါစေ…"]},
+  {id:'dubai',city:'DUBAI',country:'ယူအေအီး',lon:55.2744,lat:25.1972,start:38,arrival:39.25,
+    lines:["ကျွန်တော်တို့အားလုံးမှာ","တူညီတဲ့ အိမ်တစ်အိမ်ရှိပါတယ်။"]},
+  {id:'yangon',city:'YANGON',country:'မြန်မာပြည်',lon:96.15,lat:16.8,start:42,arrival:44.25,
+    lines:[]}
+];
+const HOME=stops.length-1;
+const pictures={};
+const face=new FontFace('Wish','url(./NotoSerifMyanmar-Bold.ttf)',{weight:'700'});
+await Promise.all([
+  face.load().then(font=>document.fonts.add(font)),
+  ...[...stops.slice(0,HOME).map(a=>a.id),'family'].map(async id=>{
+    const art=new Image(),folder=id==='family'?'wishes-ending-2027':id==='bagan'?'wishes-2027':'wishes-world-2027';
+    art.src=new URL('../../../../images/'+folder+'/'+id+'.webp',document.baseURI).href;
+    await art.decode();
+    pictures[id]=art;
+  })
+]);
+await document.fonts.ready;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
+const renderer = new THREE.WebGLRenderer({alpha: true, antialias: true});
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+// A square transparent layer can be composited at either map size.
+const MAP_SIZE=1024;
+renderer.setSize(MAP_SIZE,MAP_SIZE,false);
+const V = (x=0, y=0, z=0) => new THREE.Vector3(x,y,z);
+const rad = Math.PI / 180;
+const rng = createRng(308);
+const ivory='#fff5df',gold='#ffdb8b';
+function add(parent, obj, x=0, y=0, z=0) {
+  parent.add(obj);
+  obj.position.set(x,y,z);
+  return obj;
+}
+const group = (parent, ...xyz) => add(parent, new THREE.Group(), ...xyz);
+function solid(parent, geo, mat, ...xyz) {
+  const m = add(parent, new THREE.Mesh(geo, mat), ...xyz);
+  m.castShadow = m.receiveShadow = mat.isMeshStandardMaterial === true;
+  return m;
+}
+const paint = (color, metalness=.12, roughness=.37, opts={}) =>
+  new THREE.MeshStandardMaterial({color, metalness, roughness, ...opts});
+const ink = (color, opts={}) => new THREE.MeshBasicMaterial({color, toneMapped:false, ...opts});
+const ball=new THREE.SphereGeometry(1,24,16);
+function bead(parent, mat, r, ...xyz) {
+  const part = solid(parent, ball, mat, ...xyz);
+  part.scale.setScalar(r);
+  return part;
+}
+// Longitudinal parts share a local X axis. The left face is the cut end.
+function barrel(parent, mat, a,b,r, endR=r, sides=64) {
+  const part = solid(parent, new THREE.CylinderGeometry(r,endR,b-a,sides),mat,(a+b)/2);
+  part.rotation.z = Math.PI/2;
+  return part;
+}
+function tube(parent, mat, path, r, n=64, sides=8) {
+  return solid(parent, new THREE.TubeGeometry(path,n,r,sides,false),mat);
+}
+function canvas(w,h,draw) {
+  const c = document.createElement("canvas");
+  c.width=w; c.height=h;
+  draw(c.getContext("2d"),w,h);
+  return c;
+}
+function texture(w,h,draw) {
+  const tex = new THREE.CanvasTexture(canvas(w,h,draw));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const key = add(scene,new THREE.DirectionalLight(0xfff6e8,2.7),-4,8,4);
+const rim=add(scene,new THREE.DirectionalLight(0xb9deff,4.8),3,3,-7);
+const fill=add(scene,new THREE.HemisphereLight(0xe3f1ff,0x586d84,.64));
+const bloom = texture(128,128,(c) => {
+  const g=c.createRadialGradient(64,64,0,64,64,64);
+  for (const [k,v] of [[0,1],[.08,.85],[.23,.38],[.5,.11],[1,0]])
+    g.addColorStop(k,'rgba(255,255,255,'+v+')');
+  c.fillStyle=g; c.fillRect(0,0,128,128);
+});
+function glint(parent,color,diameter) {
+  const s=add(parent,new THREE.Sprite(new THREE.SpriteMaterial({
+    map:bloom,color,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false
+  })));
+  s.scale.setScalar(diameter/parent.scale.x);
+  s.renderOrder=5;
+  return s;
+}
+
+// Physical map. R = land, G = continental shelf, B = multiscale ridges.
+// The inline coastline is in equirectangular coordinates at 20 units per degree.
+function atlas() {
+  const coast = new Path2D(document.getElementById("land").textContent);
+  const c = canvas(4096,2048,(g,w,h) => {
+    g.fillStyle="black"; g.fillRect(0,0,w,h);
+    g.scale(w/7200,h/3600);
+    g.lineJoin="round";
+    for (const [width,green] of [[94,18],[54,39],[30,65],[16,90],[8,120],[4,165]]) {
+      g.lineWidth=width;
+      g.strokeStyle='rgb(0,'+green+',0)';
+      g.stroke(coast);
+    }
+    g.fillStyle="#ffff00"; g.fill(coast,"evenodd");
+    g.setTransform(1,0,0,1,0,0);
+    // Bake once. Latitude bands near the poles get ice in the surface shader.
+    const tile = canvas(1024,1024,(p,n) => {
+      const im=p.createImageData(n,n);
+      for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
+        let v=0, a=.42;
+        const u=x+23*noise2D(x/70,y/70,78), b=y+21*noise2D(x/50,y/50,97);
+        for(let k=64;k>=1;k/=2) {
+          v+=a*(1-Math.abs(noise2D(u/k,b/k,k+12)));
+          a*=.76;
+        }
+        const i=4*(y*n+x);
+        im.data[i+2]=(v-.51)*236; im.data[i+3]=255;
+      }
+      p.putImageData(im,0,0);
+    });
+    g.globalCompositeOperation="lighter";
+    for(let i=0;i<4;i++) for(let j=0;j<2;j++) {
+      g.setTransform(i%2?-1:1,0,0,j?-1:1,(i+i%2)*1024,j*2048);
+      g.drawImage(tile,0,0);
+    }
+  });
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  return map;
+}
+const planet=group(scene), earth=group(planet), R=3;
+function geo(lon,lat,r=R) {
+  const a=lon*rad, b=lat*rad;
+  return V(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).multiplyScalar(r);
+}
+const vertexShader=`
+  varying vec3 n, eye;
+  varying vec2 vUv;
+  void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    n=normalMatrix*normal;
+    eye=-p.xyz;
+    vUv=uv;
+    gl_Position=projectionMatrix*p;
+  }`;
+const surface = new THREE.ShaderMaterial({
+  uniforms:{ atlasMap:{value:atlas()} }, vertexShader,
+  fragmentShader:`
+    varying vec3 n,eye;
+    varying vec2 vUv;
+    uniform sampler2D atlasMap;
+    void main(){
+      vec3 normalV=normalize(n), viewDir=normalize(eye);
+      vec3 sun=normalize(vec3(-.78,.82,.54));
+      float light=dot(normalV,sun);
+      float facing=clamp(dot(normalV,viewDir),0.,1.);
+      vec3 data=texture2D(atlasMap,vUv).rgb;
+      float terrain=data.b;
+      vec2 relief=vec2(-.00042,.00067);
+      float slope=texture2D(atlasMap,vUv-relief).b-texture2D(atlasMap,vUv+relief).b;
+      float coast=data.g*(1.-data.r);
+      float ice=smoothstep(.36,.45,abs(vUv.y-.5)+.035*terrain);
+      vec3 land=mix(vec3(.12,.29,.4),vec3(.66,.83,.81),terrain*.58+ice*.4);
+      land+=clamp(slope*.31,-.105,.1);
+      vec3 sea=mix(vec3(.012,.04,.15),vec3(.045,.215,.48),terrain*.69);
+      sea+=vec3(.065,.33,.36)*coast+vec3(.02,.065,.068)*smoothstep(.04,.09,coast);
+      vec3 col=mix(sea,land,data.r);
+      float day=smoothstep(-.32,.68,light);
+      col*=mix(vec3(.19,.27,.37),vec3(1.11,1.1,1.095),day);
+      col+=vec3(.01,.022,.041);
+      float glint=pow(max(0.,dot(normalV,normalize(sun+viewDir))),32.);
+      col+=vec3(.29,.39,.43)*glint*(1.-data.r)*(.4+terrain*.72);
+      // Anti-aliased 15 degree engraved graticule, thinned into the limb.
+      vec2 grid=vUv*vec2(24.,12.);
+      vec2 lines=abs(fract(grid+.5)-.5)/max(fwidth(grid),vec2(.00001));
+      col+=vec3(.11,.15,.17)*(1.-smoothstep(.1,1.,min(lines.x,lines.y)))*facing*(1.-.6*data.r);
+      col+=vec3(.12,.28,.41)*pow(1.-facing,3.);
+      col=mix(col,vec3(.84,.95,1.),pow(1.-facing,10.)*(.46+.53*day));
+      gl_FragColor=vec4(col,1.);
+    }`
+});
+solid(earth,new THREE.SphereGeometry(R,192,128).rotateY(-Math.PI/2),surface);
+const air = solid(planet,new THREE.SphereGeometry(R*1.075,192,128), new THREE.ShaderMaterial({
+  vertexShader, side:THREE.BackSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  fragmentShader:`
+    varying vec3 n,eye;
+    void main(){
+      float a=dot(normalize(n),normalize(eye));
+      float h=max(0.,1.075-1.075*sqrt(max(0.,1.-a*a)));
+      float s=.62+.31*dot(normalize(n),normalize(vec3(-1.,1.,0.)));
+      gl_FragColor=vec4(.47,.78,1.,s*pow(h/.075,4.8));
+    }`
+}));
+air.renderOrder=-2;
+
+// Spherical interpolation keeps the route above the surface even on long spans.
+const ports=stops.map(({lon,lat})=>[lon,lat]);
+const hubs=ports.map(([lon,lat],i) => {
+  const pin=group(earth);
+  pin.position.copy(geo(lon,lat,R+.023));
+  pin.quaternion.setFromUnitVectors(V(0,0,1),pin.position.clone().normalize());
+  const r=(i===0||i===HOME) ? 0.045 : 0.023;
+  bead(pin,ink((i===0||i===HOME)?0xffbe63:0xcaf7ff),r);
+  solid(pin,new THREE.TorusGeometry(r*1.7,r*.122,8,48),ink(ivory));
+  glint(pin,(i===0||i===HOME)?gold:0x66e5ff,r*7);
+  return pin;
+});
+function route(a,b,lift) {
+  const va=geo(...ports[a],1), vb=geo(...ports[b],1);
+  const angle=va.angleTo(vb), axis=V().crossVectors(va,vb).normalize();
+  return new THREE.CatmullRomCurve3(Array.from({length:65},(_,i) => {
+    const u=i/64;
+    return va.clone().applyAxisAngle(axis,angle*u).multiplyScalar(R+.026+Math.sin(Math.PI*u)*lift);
+  }));
+}
+function globe(r,lon){
+  const focal=MAP_SIZE/(2*Math.tan(16*rad));
+  camera.position.set(0,0,R*Math.hypot(1,focal/r));
+  earth.rotation.set(16.8*rad,-lon*rad,0,"ZXY");
+}
+const s=smoothstep;
+const fade=(t,start,end,d=.45)=>s(start,start+d,t)*(1-s(end-d,end,t));
+const layer=(alpha,paint)=>{
+  if(alpha<=0)return;
+  c.save(); c.globalAlpha*=clamp(alpha); paint(); c.restore();
+};
+function gradient(stops,y=0,to=H){
+  const g=c.createLinearGradient(0,y,0,to);
+  for(const [pos,col] of stops)g.addColorStop(pos,col);
+  return g;
+}
+function tint(stops){
+  c.fillStyle=gradient(stops);
+  c.fillRect(0,0,W,H);
+}
+const night=gradient([[0,'#04102c'],[.42,'#132d54'],[.82,'#382c49'],[1,'#17132c']]);
+function gleam(x,y,r,color,amount=1){
+  layer(amount,()=>{
+    const g=c.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,color);g.addColorStop(.22,color+'70');g.addColorStop(1,color+'00');
+    c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
+  });
+}
+
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+function star(x,y,r,color){
+  c.beginPath();c.moveTo(x,y-r);
+  for(const [u,v] of [[.7,0],[0,1],[-.7,0],[0,-1]])c.quadraticCurveTo(x,y,x+u*r,y+v*r);
+  c.fillStyle=color;c.fill();
+}
+
+// Preserve the painted architecture. Motion comes from a gentle camera,
+// separate travelling light, reflections, particles and ballistic sparks.
+const water=Array.from({length:140},()=>[rng(),rng(),rng()*TAU,rng()]);
+function plate(id,t,x=0,width=W){
+  const pic=pictures[id], waterLine={bangkok:1280,kl:1320,singapore:1280,sydney:1130,nyc:1480,london:1360,dubai:1190}[id];
+  const scale=Math.max(width/pic.width,H/pic.height)*(1.027+.011*Math.sin(.25*t));
+  const w=pic.width*scale,h=pic.height*scale;
+  const shift=0;
+  c.save();
+  c.beginPath();c.rect(x,0,width,H);c.clip();
+  c.drawImage(pic,x+(width-w)*(.5+shift+.014*Math.sin(.35*t)),(H-h)*.5,w,h);
+  if(waterLine){
+    c.globalCompositeOperation='screen';
+    for(const [u,v,phase,size] of water){
+      const k=Math.sin(phase+t*(1.5+size));
+      const y=waterLine+v*400+3*k;
+      layer((.14+.13*k)*(1-v),()=>{
+        c.fillStyle=ivory;
+        c.fillRect(x+width*u+k*11,y,6+size*36,1+2*size);
+      });
+    }
+  }
+  c.restore();
+}
+const dust=Array.from({length:128},()=>[rng()*W,rng()*H,rng(),rng()*TAU]);
+function sky(t){
+  for(const [x,y,f,q] of dust){
+    const yy=(y+H-t*(4+13*f))%H,xx=x+Math.sin(q+t*.6)*13;
+    const k=.56+.4*Math.sin(q+t*(.7+f));
+    layer(k*(yy<650?.85:.48)*s(0,135,yy)*s(0,110,H-yy),()=>{
+      if(f>.91)star(xx,yy,5+6*k,gold);
+      else disc(c,xx,yy,1.1+1.8*f,ivory);
+    });
+  }
+}
+
+// Fixed particle seeds and closed-form drag make each request independent
+// of the preceding frame, including when Remotion seeks out of order.
+const shells=[
+  [21.22,242,457,212,gold],[21.71,818,371,220,'#ffad9a'],
+  [22.68,505,259,192,ivory],[23.34,863,539,145,gold],
+  [24.78,275,389,186,'#bfeaff'],[25.47,755,484,230,gold],
+  [26.08,531,255,143,'#ffad94'],[27.67,212,546,177,gold],
+  [28.83,795,395,184,'#afe8ff'],[29.8,376,283,206,ivory],
+  [30.94,835,540,166,gold],[31.04,183,442,157,'#ffaf98'],
+  [32.63,555,316,233,gold],[33.47,824,368,171,ivory],
+  [33.83,194,472,169,'#ffc690']
+].map(([when,x,y,r,hue])=>({
+  when:50.24+(when-21.22)*.43,x,y,r,hue,
+  sparks:Array.from({length:102},(_,i)=>{
+    const a=TAU*(i+rng()*.6)/102;
+    const speed=r*(i%4===0?.45:.83+.23*rng());
+    return {vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:1.44+.94*rng(),phase:TAU*rng()};
+  })
+}));
+function fireworks(t){
+  c.save();c.globalCompositeOperation='screen';c.lineCap='round';
+  for(const {when,x,y,r,hue,sparks} of shells){
+    const a=t-when;
+    if(a<-.85||a>2.4)continue;
+    if(a<0){
+      const h=y+(840-y)*(-a/.85)**1.55;
+      layer(s(-.85,-.59,a),()=>{
+        gleam(x,h,24,hue);
+        const tail=gradient([[0,ivory],[1,hue+'00']],h,h+105);
+        c.fillStyle=tail;c.fillRect(x-1.8,h,3.6,105);
+      });
+      continue;
+    }
+    gleam(x,y,r*.95,hue,.32*(1-s(0,.86,a)));
+    gleam(x,y,r*.23,ivory,.74*(1-s(.05,.43,a)));
+
+    for(const {vx,vy,life,phase} of sparks){
+      if(a>=life)continue;
+      const at=u=>{
+        const travel=1-Math.exp(-2.23*u);
+        return [x+vx*travel+6*u*u,y+vy*travel+32*u*u];
+      };
+      const p=at(a),q=at(Math.max(0,a-.13)),k=(1-s(.52,life,a))*(.84+.16*Math.cos(8*a+phase));
+      layer(k,()=>{
+        c.strokeStyle=hue;c.lineWidth=2.6;c.beginPath();c.moveTo(...q);c.lineTo(...p);c.stroke();
+        disc(c,...p,2.9,ivory);
+        if(phase<1.5)gleam(...p,10,hue,.53);
+      });
+    }
+  }
+  c.restore();
+}
+
+function textLine(str,y,px,kind='mm',color=ivory,max=855){
+  c.save();
+  c.textAlign='center';c.textBaseline='middle';
+  c.shadowColor='#010616dc';c.shadowBlur=15;c.shadowOffsetY=4;
+  c.fillStyle=color;
+  const family=kind==='mm'?'Wish':kind==='label'?'Arial, sans-serif':'Georgia, "Times New Roman", serif';
+  c.font='700 '+px+'px '+family;
+  if(kind==='label')c.letterSpacing='6px';
+  const width=c.measureText(str).width;
+  c.translate(540,y);const scale=Math.min(1,max/Math.max(1,width));
+  c.scale(scale,scale);c.fillText(str,0,0);c.restore();
+}
+function year(str,y,px){
+  const g=gradient([[0,'#ffefbc'],[.39,'#fff9dc'],[.64,'#f5be64'],[1,'#ffdf9a']],-px/2,px/2);
+  textLine(str,y,px,'serif',g,830);
+}
+function verses(t,start,end,lines,y,px,accent=false){
+  const k=fade(t,start,end,.48);
+  layer(k,()=>{
+    c.translate(0,19*(1-s(start,start+.64,t)));
+    for(let i=0;i<lines.length;i++)
+      textLine(lines[i],y+(i-(lines.length-1)/2)*px*1.72,px,'mm',accent&&i===lines.length-1?gold:ivory);
+  });
+}
+
+// Local +X is the nose and +Z points away from Earth.
+const jet=group(earth),body=group(jet);
+const fuselage=paint(0xfff9ec,.18,.27,{emissive:0x414047});
+const orange=ink(0xff9939),navy=ink(0x0e3158);
+barrel(body,fuselage,-.63,.68,.103,.112,24);
+barrel(body,fuselage,-1,-.63,.022,.103,24);
+bead(body,fuselage,1,.68).scale.set(.31,.112,.112);
+bead(body,navy,1,.798,0,.085).scale.set(.068,.091,.028);
+function wing(points,material,z){
+  const outline=new THREE.Shape(points.map(p=>new THREE.Vector2(...p)));
+  return solid(body,new THREE.ExtrudeGeometry(outline,{depth:.024,bevelEnabled:false}),material,0,0,z);
+}
+for(const dir of [-1,1]){
+  wing([[.26,0],[-.32,.93*dir],[-.43,.93*dir],[-.15,0]],fuselage,-.023);
+  wing([[-.62,0],[-.85,.36*dir],[-.96,.36*dir],[-.84,0]],orange,.014);
+  const engine=group(body,.02,.32*dir,-.067);
+  barrel(engine,orange,-.123,.15,.056,.068,16);
+  barrel(engine,navy,.15,.154,.052,.052,16);
+  bead(body,orange,.032,-.38,.92*dir,0);
+}
+wing([[-.64,0],[-.9,.25],[-.99,.25],[-.93,0]],orange,-.012).rotation.x=Math.PI/2;
+const linesMat=ink(0xffbc50,{transparent:true,depthWrite:false});
+const homeMat=ink(0xffcf6b);
+function transit(a,b,lift,material=linesMat){
+  const path=route(a,b,lift);
+  const trail=tube(earth,material,path,.017,128,8);
+  const light=bead(earth,ink(0xfffcd6),.033);
+  glint(light,0xffaf36,.53);
+  return {path,trail,light};
+}
+// The flight follows the surface. Only longitude drives the camera, so the
+// long Pacific leg cannot pitch the audience from Sydney up to New York.
+const legs=ports.slice(1).map((p,i)=>{
+  const angle=geo(...ports[i]).angleTo(geo(...p));
+  return transit(i,i+1,Math.min(.34,angle*.38));
+});
+const reunion=ports.slice(1,HOME).map((_,i)=>transit(i+1,HOME,.34+.061*i,homeMat));
+const halo=glint(hubs[HOME],0xffc04d,1);
+function trace(item,u){
+  item.trail.visible=u>0;
+  item.trail.geometry.setDrawRange(0,Math.floor(128*u)*48);
+  item.light.visible=u>0&&u<1;
+  if(item.light.visible)item.light.position.copy(item.path.getPointAt(u));
+}
+
+// Keep the date-line crossing continuous. Ease just the edges of a leg,
+// spreading the turn across its whole duration without a mid-flight whip.
+const east=[ports[0][0]];
+for(let j=1;j<ports.length;j++){
+  const delta=(ports[j][0]-ports[j-1][0]+360)%360;
+  east.push(east[j-1]+delta);
+}
+function cruise(x){
+  const d=.16;
+  if(x<d)return x*x/(2*d*(1-d));
+  if(x>1-d)return 1-(1-x)*(1-x)/(2*d*(1-d));
+  return (x-d/2)/(1-d);
+}
+function travel(t){
+  let i=0;
+  while(i<HOME-1&&t>=stops[i+1].arrival)i++;
+  const from=stops[i].arrival,to=stops[i+1].arrival;
+  const u=cruise(clamp((t-from)/(to-from)));
+  return {i,u,lon:east[i]+(east[i+1]-east[i])*u};
+}
+function fly(t){
+  const {i,u,lon}=travel(t),leg=legs[i];
+  globe(410,lon);
+  const jetPos=leg.path.getPointAt(u),up=jetPos.clone().normalize();
+  const across=up.clone().cross(leg.path.getTangentAt(u)).normalize();
+  const forward=across.clone().cross(up);
+  jet.position.copy(jetPos).addScaledVector(up,.13);
+  jet.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(forward,across,up));
+  // Hide heading changes over the stops, especially the close KL–Singapore pair.
+  const reveal=fade(t,stops[i].arrival,stops[i+1].arrival,.43);
+  jet.visible=reveal>0;
+  jet.scale.setScalar(.46*reveal);
+  const home=s(44.2,45.15,t);
+  linesMat.opacity=1-home;
+  legs.forEach((arc,j)=>trace(arc,j<i?1:j===i?u:0));
+  reunion.forEach((arc,j)=>trace(arc,s(44.2+.065*j,46.05+.057*j,t)));
+  hubs.forEach((pin,j)=>{
+    const k=j<=i?1:j===i+1?s(0,.13,u):0;
+    pin.visible=!!k;
+    pin.scale.setScalar(k);
+  });
+  halo.material.opacity=home*(.85+.12*Math.cos(t*4));
+  renderer.render(scene,camera);
+}
+
+// Lock the map to one position during the nine city paintings. Enlarge it
+// once, on the return home. All transforms use absolute time for seeking.
+function journey(t){
+  const visible=s(1.35,2.35,t)*(1-s(45.5,46.65,t));
+  if(visible<=0)return;
+  const k=s(41.95,44.65,t);
+  const x=230+310*k,y=1155-350*k,r=144+281*k;
+  fly(t);
+  layer(visible,()=>{
+    gleam(x,y,r*1.36,'#4390c3',.32);
+    disc(c,x,y,r+1,'#051225','#ffdf9f88',2);
+    const half=r*MAP_SIZE/820;
+    c.drawImage(renderer.domElement,x-half,y-half,2*half,2*half);
+  });
+}
+function snow(t){
+  for(const [x,y,f,q] of dust){
+    const yy=(y+85*(.4+f)*t)%H;
+    layer(.75*s(0,90,yy)*(1-s(880,1170,yy)),()=>{
+      disc(c,x+19*Math.sin(q+t),yy,1.5+3*f,ivory);
+    });
+  }
+}
+// Project Natural Earth Myanmar geometry into a 1080 x 1920 portrait.
+// Longitude scale accounts for latitude near the centre of the country.
+const border=new Path2D(document.getElementById('myanmar').textContent);
+const homePoints=[
+  [96.15,16.8],[96.08,21.98],[94.86,21.17],[96.13,19.75],
+  [97.4,25.38],[95.97,21.88],[92.9,20.15],[94.73,16.78],
+  [97.63,16.49],[97.04,20.79],[96.48,17.34],[98.62,12.44],
+  [93.61,22.65],[97.21,19.68],[94.92,20.15],[97.64,16.88],
+  [98.2,14.08],[95.13,22.11],[97.75,22.94],[98.55,9.99]
+].map(([lon,lat])=>[540+(lon-96.66)*40.65,879+(19.2-lat)*43]);
+const metal=canvas(W,H,g=>{
+  const glow=g.createLinearGradient(350,465,740,1270);
+  for(const [k,v] of [[0,'#ffe997'],[.26,'#b56720'],[.52,'#ffd66b'],[.77,'#c98228'],[1,'#fff0a9']])
+    glow.addColorStop(k,v);
+  g.lineJoin='round';
+  g.shadowColor='#ffb343';g.shadowBlur=26;
+  g.fillStyle=glow;g.fill(border,'evenodd');
+  g.shadowBlur=0;
+  g.save();g.clip(border,'evenodd');
+  const grain=createRng(9127);
+  for(let i=0;i<5400;i++){
+    g.fillStyle=i%3?'#76340745':'#fff9c15e';
+    g.fillRect(340+grain()*400,465+grain()*820,1+grain()*4,1+grain()*3);
+  }
+  g.restore();
+  g.strokeStyle='#fff1b0';g.lineWidth=2.5;g.stroke(border);
+});
+function homeland(t){
+  c.drawImage(metal,0,0);
+  // A soft band of light travels down the country once.
+  const y=410+995*s(45.6,48.25,t);
+  c.save();c.clip(border,'evenodd');
+  c.fillStyle=gradient([[0,'#ffffff00'],[.5,'#fff4bd9e'],[1,'#ffffff00']],y-94,y+94);
+  c.fillRect(300,y-94,510,188);c.restore();
+  homePoints.forEach(([x,y],i)=>{
+    const k=s(45.9+.092*i,46.45+.092*i,t);
+    layer(k,()=>{
+      gleam(x,y,22+6*Math.sin(t*3+i),'#fff7cb',.85);
+      disc(c,x,y,i<3?5:3.5,'#fffde6','#b76424',1.2);
+      if(i<3)star(x,y,13+2*Math.sin(3*t+i),ivory);
+    });
+  });
+}
+function dinner(t){
+  const pic=pictures.family;
+  // One quiet push-in. Lamp and steam are separate from the painting.
+  const k=s(53.4,58,t);
+  const scale=Math.max(W/pic.width,H/pic.height)*(1.002+.023*k);
+  const w=pic.width*scale,h=pic.height*scale;
+  c.save();c.translate((W-w)/2,(H-h)/2);
+  c.drawImage(pic,0,0,w,h);
+  gleam(w*.246,h*.26,166,'#ffbd62',.19+.018*Math.cos(t*4));
+  c.lineCap='round';
+  for(let j=0;j<9;j++){
+    const phase=(t*.56+j*.377)%1;
+    const x=w*(.46+.016*(j%4))+8*Math.sin(t*3+j);
+    const y=h*.64-82*phase;
+    layer(.12*Math.sin(Math.PI*phase),()=>{
+      c.beginPath();c.moveTo(x,y);
+      c.bezierCurveTo(x+21,y-18,x-17,y-32,x+4,y-50);
+      c.lineWidth=3+j%4;c.strokeStyle='#fff8e1';c.stroke();
+    });
+  }
+  c.restore();
+  tint([[0,'#0308210f'],[.62,'#03082100'],[.74,'#030821ba'],[.89,'#030821db'],[1,'#030821ed']]);
+}
+function background(t){
+  if(t>=54.45){dinner(t);return}
+  // Keep an opaque painting underneath each soft dissolve.
+  let idx=0;
+  while(idx<HOME-1&&t>=stops[idx+1].start+.54)idx++;
+  plate(stops[idx].id,t);
+  if(idx<HOME-1){
+    const next=stops[idx+1];
+    layer(s(next.start-.54,next.start+.54,t),()=>plate(next.id,t));
+  }
+  layer(fade(t,15.9,20.1,.55),()=>snow(t));
+  layer(s(41.5,42.85,t),()=>{c.fillStyle=night;c.fillRect(0,0,W,H)});
+  sky(t);
+  const shade=1-s(41.9,43,t);
+  layer(shade,()=>tint([[0,'#02133500'],[.43,'#02133500'],[.61,'#041332cc'],[.77,'#030f2dea'],[1,'#010a21f7']]));
+  layer(1-shade,()=>tint([[0,'#03152b29'],[.47,'#020c2400'],[.59,'#020c2425'],[.74,'#020a23bd'],[1,'#010a21ec']]));
+  journey(t);
+  layer(s(45.5,46.65,t),()=>homeland(t));
+  if(t>49.3)fireworks(t);
+  layer(s(53.4,54.45,t),()=>dinner(t));
+}
+function message(t){
+  for(let i=0;i<HOME;i++){
+    const {city,country,start,lines}=stops[i],end=stops[i+1].start;
+    if(t<start||t>=end)continue;
+    layer(fade(t,i===0?1.35:start,end,.4),()=>{
+      c.translate(115,0);
+      textLine(city,1113,35,'label',gold,506);
+      textLine(country,1206,57,'mm',ivory,506);
+    });
+    verses(t,i===0?-.55:start,end,lines,1440,57,i===0||i===6||i===7);
+  }
+  verses(t,42,44.28,['အဲဒါကတော့…'],1420,69);
+  verses(t,44.25,47,['မြန်မာပြည်'],1420,96,true);
+  for(let i=0;i<3;i++){
+    const a=47+i;
+    layer(fade(t,a,a+1,.15),()=>textLine(['၃','၂','၁'][i],295,172,'mm',gold));
+  }
+  layer(fade(t,49.98,54.08,.5),()=>{
+    textLine('HAPPY NEW YEAR',226,50,'label',ivory);
+    year('2027',367,169);
+  });
+  verses(t,50,54,['၂၀၂၇ နှစ်သစ်မှာ','အမိမြေကြီး အမြန်ဆုံးငြိမ်းချမ်းပြီး…'],1410,56,true);
+  verses(t,54,58.6,['ဝေးကွာနေကြတဲ့ မိသားစုတိုင်း','ပြန်လည်ဆုံတွေ့နိုင်ကြပါစေ။'],1460,58,true);
+}
+st.start(t=>{
+  background(t);
+  message(t);
+});
+</script>
+<!-- Natural Earth 1:50m Admin 0 Countries, Myanmar. Projected path in stage pixels. -->
+<script id="myanmar" type="text/plain">
+M680.7,831.0 675.9,828.3 673.9,826.7 671.3,826.4 668.7,828.1 666.6,829.9 664.4,830.6 661.1,830.8 656.7,829.9 653.8,829.0 653.3,829.5 654.9,833.4 655.5,836.5 654.9,838.2 653.5,839.5 651.3,840.6 648.9,841.2 646.7,841.1 643.1,839.6 640.4,839.6 638.1,840.3 636.7,841.4 636.0,842.8 634.6,850.6 633.4,853.0 631.7,854.4 630.1,854.5 627.8,854.1 625.4,854.4 614.5,857.4 613.0,857.7 609.6,858.0 606.4,858.0 604.2,857.9 599.0,854.8 596.5,854.5 595.1,855.4 594.1,859.5 591.1,862.1 587.0,867.8 586.1,876.2 586.5,882.0 582.9,887.8 582.5,890.5 584.5,903.9 584.1,905.3 583.4,906.0 581.1,906.5 577.3,907.9 574.8,909.2 573.5,909.3 570.0,908.3 569.0,908.3 569.3,909.3 572.1,915.1 575.1,917.9 578.2,917.6 579.5,918.1 579.1,919.5 580.3,923.1 583.1,929.0 583.9,933.4 582.2,937.8 582.5,939.3 583.5,940.2 586.1,944.3 591.6,950.7 597.0,957.5 601.6,963.3 604.9,967.3 612.3,974.6 613.6,978.1 613.9,985.1 615.7,989.2 617.4,992.0 618.6,994.5 621.3,1002.4 622.5,1003.5 628.4,998.6 629.8,999.6 630.6,1001.5 630.6,1003.8 629.7,1006.4 627.7,1008.8 618.6,1014.4 617.8,1019.2 617.2,1026.6 617.0,1035.5 617.4,1042.2 617.1,1043.8 616.3,1044.5 612.9,1044.2 607.9,1047.6 606.1,1047.9 603.9,1049.2 602.2,1050.8 601.7,1053.3 602.7,1060.6 604.5,1067.6 608.0,1072.7 610.7,1076.7 614.6,1082.3 617.6,1087.1 623.8,1092.5 632.4,1100.5 635.7,1104.9 638.6,1110.2 640.7,1114.8 641.5,1120.8 642.1,1124.2 642.3,1135.6 640.7,1138.2 639.5,1141.1 640.2,1144.3 642.2,1147.3 642.2,1150.7 644.1,1156.8 647.2,1160.5 650.2,1163.0 651.6,1165.0 651.1,1168.2 652.0,1171.6 652.7,1175.3 653.9,1180.4 656.4,1184.7 660.1,1198.0 660.0,1199.4 658.4,1202.1 656.1,1204.5 654.5,1205.3 653.1,1207.8 649.7,1214.9 642.9,1227.1 636.2,1235.0 630.5,1240.7 626.5,1244.1 625.3,1246.2 625.3,1247.8 626.0,1250.6 625.7,1256.1 624.8,1259.5 623.7,1263.2 623.0,1266.4 621.2,1266.9 617.3,1273.1 615.7,1270.0 614.7,1266.8 615.7,1259.4 613.4,1245.5 614.8,1243.7 616.2,1242.8 618.8,1237.4 621.9,1232.2 622.2,1225.9 624.7,1221.3 624.1,1217.4 624.3,1212.9 624.8,1209.2 624.6,1206.2 626.6,1203.0 630.1,1200.7 628.6,1199.8 627.2,1198.1 622.7,1200.7 620.3,1199.8 619.9,1197.1 620.4,1194.2 620.7,1192.5 622.5,1190.5 622.4,1186.6 621.5,1183.2 622.8,1178.9 620.1,1178.9 618.9,1178.1 619.6,1175.7 622.1,1173.6 619.9,1169.6 621.5,1165.4 621.4,1160.1 620.3,1155.5 620.4,1152.1 618.7,1146.2 617.9,1138.6 614.3,1133.0 611.6,1124.8 604.4,1114.1 604.6,1109.5 604.2,1105.4 602.6,1103.5 600.5,1117.8 599.0,1114.9 598.5,1107.0 597.4,1103.2 598.5,1095.7 594.4,1088.2 593.5,1082.8 590.8,1074.5 591.6,1072.7 595.2,1074.5 591.9,1069.8 589.2,1070.8 586.8,1065.7 586.3,1051.6 584.1,1046.4 585.3,1041.1 582.7,1022.0 577.6,1015.8 578.6,1010.4 579.9,1005.7 579.6,996.9 580.8,994.2 583.3,992.2 581.0,992.9 579.0,993.5 574.4,994.0 569.1,994.1 567.3,987.7 564.7,984.6 562.4,978.2 561.1,970.9 562.0,969.5 557.9,966.5 556.8,964.7 552.6,960.0 547.8,956.4 548.9,958.9 550.2,960.5 547.8,964.9 550.1,972.3 548.0,977.0 546.1,983.1 544.3,986.1 538.5,992.4 533.8,994.5 530.7,994.9 528.0,994.2 524.6,991.0 523.8,988.3 523.3,983.7 522.1,983.0 520.9,983.6 522.8,989.5 522.8,992.2 526.4,997.5 525.1,999.0 518.7,1001.9 516.5,1001.4 514.9,1002.0 514.5,1004.4 513.7,1005.7 503.5,1009.3 501.4,1013.4 500.1,1017.6 495.1,1023.6 488.4,1028.5 486.7,1028.2 484.8,1027.1 485.0,1021.7 487.3,1017.2 486.6,1012.4 486.1,1015.2 481.7,1021.9 479.7,1024.1 475.7,1023.5 470.2,1024.4 468.1,1017.5 468.1,1015.0 467.7,1012.8 468.4,1010.5 468.2,1008.7 466.8,1012.2 466.3,1015.2 464.3,1017.8 458.8,1020.7 458.5,1017.1 458.3,1013.8 459.5,1010.9 459.4,1006.2 461.1,999.5 461.0,997.1 460.5,994.6 459.5,998.3 458.9,1002.1 457.8,1003.3 455.8,1004.2 452.0,1008.6 449.8,1012.5 444.0,1016.3 441.0,1015.9 440.6,1011.2 442.9,994.4 445.2,992.0 446.2,989.1 448.1,979.3 450.3,975.6 451.1,967.8 452.0,966.4 454.8,960.3 455.8,949.1 454.6,943.5 452.0,938.1 449.4,921.9 442.7,908.8 442.1,904.4 438.8,899.1 441.9,898.7 435.6,894.1 434.7,892.2 433.5,881.3 433.7,875.2 432.8,876.0 431.9,879.8 429.5,881.3 430.6,887.8 430.3,889.4 429.0,891.9 423.7,889.3 419.9,886.4 415.5,879.5 411.3,871.7 412.8,870.5 414.7,870.3 420.8,876.1 424.8,877.3 427.2,875.9 430.3,873.4 431.8,868.6 430.3,866.9 427.3,865.9 425.3,864.6 422.5,861.4 422.2,859.7 421.3,857.6 418.4,856.1 416.1,854.2 418.0,850.9 420.0,848.4 414.9,848.5 409.1,844.2 407.9,843.0 405.9,842.1 401.4,841.6 397.6,842.8 399.3,849.0 399.0,851.0 396.5,850.7 391.3,841.4 392.9,839.0 395.1,836.8 394.0,836.5 391.8,836.6 393.9,828.4 392.7,827.1 392.0,829.7 390.8,832.2 386.4,838.1 384.2,837.0 382.7,835.5 384.9,832.4 386.0,831.6 386.8,830.0 385.2,826.8 382.6,824.4 380.5,820.4 379.4,820.3 380.4,825.1 380.0,831.9 375.3,824.4 365.9,813.7 363.7,810.6 363.3,807.4 362.2,804.5 361.5,801.4 361.3,799.0 359.3,796.8 358.4,792.9 357.9,789.0 359.0,786.2 361.9,783.2 364.0,782.7 365.7,784.0 369.8,786.0 372.5,787.8 373.7,790.3 375.0,790.0 376.2,788.4 376.0,786.5 374.7,781.5 374.3,775.4 374.3,761.2 373.9,759.5 376.2,758.1 377.1,756.5 378.0,754.0 378.6,753.0 379.9,752.9 381.9,754.1 385.3,758.2 387.5,759.1 389.8,758.4 392.1,752.3 393.0,750.7 394.1,749.6 396.2,749.8 397.4,748.7 397.8,746.0 397.8,743.1 395.5,735.1 394.8,731.4 394.4,727.7 395.9,724.0 397.8,719.6 397.4,715.7 397.9,714.2 399.5,714.0 401.5,714.9 403.7,714.3 405.4,711.9 406.1,709.9 407.1,701.0 407.8,692.9 408.1,686.3 406.4,682.3 403.7,671.7 404.5,669.8 405.7,669.4 409.6,673.1 411.3,673.8 414.2,673.2 417.0,672.4 419.0,672.3 421.9,673.6 426.0,675.0 432.3,676.8 434.9,678.1 437.1,677.9 438.8,673.8 440.8,667.7 443.8,658.8 447.2,652.2 448.1,650.5 451.9,645.2 455.6,639.6 458.8,632.6 460.6,627.5 460.5,625.4 459.3,623.6 456.9,622.5 454.9,621.4 454.4,620.3 454.4,619.1 455.4,615.8 457.2,612.0 459.0,609.9 463.8,607.3 466.9,603.9 470.3,599.5 472.2,596.5 473.1,590.3 474.2,589.1 476.3,587.1 477.9,584.8 477.8,583.6 476.9,582.7 475.3,578.4 474.6,571.7 475.0,566.2 476.2,564.0 477.8,560.9 480.7,559.0 484.9,557.7 491.4,554.1 502.5,545.7 506.6,543.0 509.3,541.6 512.0,538.1 515.7,534.3 520.9,532.4 524.3,531.6 540.2,529.0 542.9,529.3 545.6,530.9 549.0,536.0 551.9,537.9 555.4,539.2 558.0,538.6 558.0,536.6 549.8,524.7 549.1,521.5 548.8,518.4 549.7,515.9 552.3,513.6 555.8,510.9 560.2,507.6 563.0,505.3 566.3,504.6 567.4,503.3 567.8,501.4 567.6,499.3 566.1,496.9 566.4,493.9 566.9,491.2 568.3,489.7 571.4,485.4 573.2,482.3 574.2,481.0 575.7,478.7 578.2,478.4 580.6,479.1 582.1,480.4 583.5,483.1 585.1,485.3 587.0,485.3 589.0,485.0 589.9,485.3 591.8,487.1 595.4,491.5 597.0,492.6 598.5,494.5 599.3,498.2 599.8,502.0 604.3,515.1 605.6,517.8 606.6,519.9 608.7,520.5 610.4,518.4 611.1,516.1 612.9,515.3 615.0,515.8 618.9,517.9 620.9,519.0 622.0,525.5 622.2,533.1 621.9,535.4 623.6,541.7 624.1,548.9 624.5,552.8 624.5,556.6 624.2,561.5 623.3,568.1 621.8,573.8 622.3,578.5 621.4,580.6 617.7,581.7 617.4,583.5 618.5,586.4 621.1,590.1 621.1,592.5 619.9,594.1 617.2,594.2 613.4,595.7 610.8,600.4 608.0,604.4 606.5,605.1 601.5,604.0 600.3,605.0 598.5,611.7 597.1,614.6 594.9,617.0 592.9,618.4 591.1,619.4 587.1,618.8 585.0,622.8 582.9,628.1 582.7,630.9 583.8,635.2 583.2,636.4 581.1,637.3 577.5,639.3 575.3,645.5 575.4,651.5 576.7,653.5 579.2,654.4 580.9,656.3 581.1,659.2 582.6,662.8 581.9,667.0 576.9,673.1 576.8,676.4 579.4,677.5 581.7,677.0 584.5,675.5 587.9,673.2 595.2,669.8 603.1,667.8 609.4,667.5 614.8,667.6 617.4,668.4 618.2,669.6 625.5,667.6 627.1,667.5 628.4,667.4 628.4,668.7 623.0,674.1 622.0,676.7 622.1,679.4 624.4,681.9 626.5,683.9 628.3,688.8 626.9,693.2 627.8,694.9 629.4,696.7 630.3,699.2 630.5,702.4 629.6,707.4 637.4,710.0 644.1,711.2 649.0,711.5 652.1,712.6 654.0,713.6 655.3,715.4 655.7,717.4 654.1,718.7 650.8,723.1 648.9,729.0 649.1,733.4 648.8,737.2 645.0,742.7 643.5,746.4 642.1,750.3 642.2,752.0 643.0,753.2 644.6,753.9 647.4,754.3 650.9,753.8 659.2,754.8 668.7,756.5 672.4,757.4 673.7,759.1 673.3,762.8 672.7,766.3 673.4,769.0 674.9,771.4 677.4,772.2 679.7,773.2 680.1,775.1 679.4,777.6 680.5,779.6 681.8,780.9 684.5,781.7 690.0,780.1 693.9,780.8 697.4,781.9 700.3,781.3 703.3,779.9 709.7,773.4 717.2,769.9 719.7,769.1 721.3,769.5 721.7,770.0 721.6,771.3 722.4,776.6 722.1,777.2 719.7,781.4 713.5,785.9 709.1,788.1 706.5,788.2 704.4,790.8 702.6,796.0 700.7,799.0 698.8,800.0 697.6,801.9 697.0,805.0 698.1,806.6 700.9,806.8 701.1,807.6 698.7,809.1 695.8,809.6 692.3,809.2 689.0,810.4 685.9,813.2 683.2,819.3 681.0,828.6Z
+M603.0,1233.6 606.4,1241.1 606.0,1242.2 605.5,1242.8 604.7,1242.6 603.3,1238.6 600.8,1236.0 597.7,1236.5 600.3,1233.2 601.3,1232.4Z
+M601.9,1277.5 599.9,1280.0 599.3,1279.9 600.2,1275.7 603.4,1272.7 606.3,1272.4 606.0,1274.3 603.9,1276.6Z
+M603.5,1211.0 603.3,1212.0 603.0,1212.0 602.1,1211.3 602.6,1207.2 604.2,1203.9 605.8,1199.0 606.7,1197.9 607.0,1200.5 606.0,1206.1 605.2,1209.1Z
+M615.4,1192.7 613.8,1192.9 612.9,1186.0 613.4,1185.0 615.8,1188.4 619.3,1190.5 617.9,1191.8Z
+M617.0,1199.6 616.0,1208.4 613.4,1207.2 612.1,1207.2 610.6,1202.2 610.7,1200.9 609.8,1197.6 615.8,1197.0Z
+M611.3,1162.9 612.2,1164.1 613.5,1164.0 613.1,1168.2 610.0,1173.4 608.1,1174.1 607.2,1174.2 607.9,1166.6 606.8,1162.3 607.2,1159.4 610.6,1160.8Z
+M600.0,1182.1 599.6,1182.4 598.9,1182.2 597.5,1181.5 596.0,1178.6 596.8,1176.6 597.4,1176.1 598.7,1176.2 599.4,1176.6 599.7,1177.4 599.3,1179.0 599.4,1180.4Z
+M451.3,1018.9 448.6,1023.1 447.6,1016.9 451.9,1013.4 454.1,1010.0 456.3,1007.8 457.0,1010.5 454.9,1015.8Z
+M577.2,1005.7 575.7,1006.3 573.3,1003.5 572.9,996.8 574.8,995.2 575.9,994.9 577.4,995.7 577.9,996.8 578.2,998.1 577.8,999.5Z
+M419.3,901.2 418.6,901.5 414.4,897.9 411.0,893.3 416.4,892.4 421.5,893.4 421.5,895.9 420.4,899.8Z
+M411.2,849.2 412.1,855.1 409.3,852.9 408.3,849.9 408.0,846.7Z
+M420.3,863.6 424.9,867.2 426.8,866.9 429.7,869.2 429.7,870.0 429.2,871.9 427.9,873.3 424.4,874.8 421.9,873.6 421.0,869.7 418.1,867.9 417.4,866.3 419.2,864.2Z
+M616.5,1233.3 615.6,1233.3 614.7,1233.1 613.9,1232.5 615.9,1227.9Z
+M597.5,1201.8 597.9,1204.2 595.3,1201.7 594.9,1194.6 596.9,1199.1 597.8,1200.1Z
+M597.2,1171.8 596.9,1173.4 594.6,1176.6 592.5,1174.7 592.0,1173.7 594.1,1171.7 596.3,1172.0 596.9,1171.5Z
+M607.3,1141.3 607.0,1148.4 605.0,1145.0 604.7,1141.1 604.8,1137.5 605.3,1136.9 605.4,1137.5 606.6,1139.1Z
+M464.6,1024.4 463.8,1025.5 462.1,1024.7 461.7,1024.2 465.5,1019.5 465.9,1021.2Z
+M391.6,847.9 392.2,852.0 390.2,850.3 387.7,844.6 387.8,840.9 389.6,842.6Z
+</script>
+<!-- Natural Earth 1:50m Land (public domain), simplified and quantized.
+     https://www.naturalearthdata.com/downloads/50m-physical-vectors/50m-land/ -->
+<script id="land" type="text/plain">
+M7200 2123l-9 10 0 2 8 -5 0 5 -15 -1 -10 6 -4 -4 2 -4z
+M6464 2039l-2 7 6 7 7 34 4 2 10 -4 17 14 3 29 9 10 5 15 -2 12 6 6 1 9 15 8 5 0 7 7 20 11 3 4 -4 2 15 20 5 17 5 2 1 -8 11 8 1 -4 5 22 20 13 21 27 0 5 5 5 -1 25 10 21 0 8 -11 38 -2 18 -10 20 -13 9 -10 14 0 7 -9 11 -1 10 -12 17 -5 34 -9 4 -32 4 -21 14 -13 2 3 3 2 -1 -1 6 -5 -6 -4 1 -3 -5 -8 -2 3 -3 -1 -3 -11 5 -5 -3 4 0 4 -5 -4 -4 -10 5 5 1 -22 12 -22 -8 -15 -3 -6 2 -20 -9 -12 -13 1 -12 -2 -6 -16 -15 7 0 0 -4 -16 5 -6 -1 6 -12 -8 -17 -8 20 -16 2 2 -7 8 0 2 -15 9 -11 -2 -8 3 -2 -4 -10 0 4 -11 17 -16 8 -11 12 1 7 -6 -1 -11 -7 7 0 -5 -13 -10 -14 -8 -2 -4 -8 3 -4 -12 -7 -9 0 -9 -5 -11 1 -21 -10 -44 4 -33 11 -28 1 -33 14 -15 18 -27 2 -15 -3 -31 2 -8 8 -11 3 -21 11 -27 -1 -30 -15 0 -15 7 3 7 -9 0 -30 -12 -23 -5 -28 -14 -21 -2 -15 -17 -23 2 1 1 -3 5 9 5 -1 -8 -18 5 5 0 6 3 -3 3 6 4 0 0 -9 -16 -28 2 -12 5 -9 -1 -15 6 -15 2 -1 1 13 11 -14 40 -23 14 1 27 -9 7 -5 10 1 28 -9 7 -6 10 -16 10 -8 -4 -11 2 -8 14 -14 12 21 1 -9 5 1 0 -4 -7 -8 2 -6 5 4 4 -3 14 3 -7 -2 5 -9 -3 2 -2 -4 1 -5 5 -5 7 4 -4 -6 4 -3 6 2 -3 -8 8 -4 1 -5 0 6 3 -2 2 3 2 -2 1 -10 4 3 3 -3 3 3 7 -8 11 6 15 14 -3 12 4 -1 -1 -5 8 -6 9 3 3 5 1 -6 8 6 0 -6 4 0 -9 -9 9 -17 8 -5 -2 -7 9 -6 0 -4 5 2 0 -4 9 -6 3 5 16 -2 3 2 6 -4 -1 -9 -17 -7 3 -2 4 2 4 -2 7 6 5 -2 5 6 24 7 7 -1 6 4 17 -7 -4 7 6 0 2 4 3 1 0 -6 6 -4 8 8 -8 9 -2 9 -3 -2 -7 3 0 13 -11 16 1 3 17 13 8 3 2 4 18 7 11 9 15 4 5 9 16 7 9 -2 7 -4 11 -27 5 -20 -4 -25 3 -17 7 -4 -5 -8 3 -7 2 1 4 -22 6 -5 7 8 1 14z
+M7166 2147l6 6 1 9 -14 3 -13 -3 -1 -5 5 -6z
+M6884 2205l20 10 9 10 26 17 0 4 -10 -1 -30 -19 -18 -23z
+M6155 1783l3 0 6 -11 10 -3 0 9 -9 7 13 11 -18 -5 -2 3 2 11 9 13 -8 -4 -7 -9 -2 -22 -3 -6 4 -14 8 -7 -3 7 2 10 -7 7z
+M4984 2782l8 -3 1 3 -5 2 3 1 15 -4 5 3 -3 5 -13 0 11 3 -4 2 -19 -3 -7 3 2 -11 -3 -2 5 -8 3 4 -2 5z
+M4867 186l-17 -2 32 -4 10 -4 11 1 6 4z
+M4759 198l-12 -1 -7 -6 45 2 -17 1z
+M3091 382l1 5 -16 4 -37 -1 9 -8 20 0 16 -3z
+M6795 1985l4 4 8 -1 9 9 -20 -2 -4 -6z
+M5946 1631l-2 2 3 -7 37 -36 2 -9 5 -7 3 16 -10 9 -8 3 -7 13z
+M6050 1568l7 0 1 3 5 -2 -1 5 -7 10 -16 7 3 -24 -4 -4z
+M6063 1619l-12 -9 -3 -6 9 -6 -1 -8 4 -8 5 -2 6 4 -8 19 3 12z
+M6091 1573l8 0 2 3 -1 8 5 10 -2 2 -3 -3 1 6 -5 -2 0 -13 -3 -3 -4 1 -2 -13z
+M6105 1549l6 7 -1 12 5 11 -10 -2 -4 -4 -1 -8 -11 -8 -3 -8z
+M6014 1530l10 1 6 6 1 10 -6 9 -7 -6 -5 -13 -6 -5z
+M6719 1934l-5 3 -7 -3 -3 -8 -9 -7 0 -10 7 3z
+M6659 1895l-1 2 -3 -4 -2 -10 -7 -11 -31 -17 2 -4 24 14 19 17 3 5z
+M6371 1965l-5 3 -13 0 9 -17 13 -3 5 6z
+M6195 1857l16 6 6 8 -1 6 -19 -10 -7 0 -1 2 -12 -4 -7 4 -7 -6 -5 7 0 -6 6 -7z
+M6137 1862l8 6 0 5 -11 3 -13 -8 1 -6z
+M6056 1972l-35 7 -10 -3 -13 1 -2 -3 1 -6 15 -3 17 7 10 -3 7 4 11 -7 1 -2 -3 0 3 -2 2 5z
+M6000 1987l11 7 5 8 -11 3 -13 -10 -10 -1 -3 -4 7 -3z
+M5965 1966l7 0 2 2 5 -2 4 7 -13 4 -2 -4 -4 4 -23 5 -5 -2 1 -9 6 -4 8 2 8 6 6 -3 -9 -5 -1 -4 7 -1z
+M5933 1972l-1 6 -15 -2 5 -1 -1 -6 7 -5 6 3z
+M5909 1963l5 5 -11 9 -2 -6 -12 -8z
+M5721 1833l6 16 9 2 -4 7 1 3 -13 -5 -4 -12 -13 -3 6 -10 3 0 2 4 0 -4 4 -1z
+M4052 628l14 3 -19 5 -7 5 4 -4 -6 -2 2 -3 -3 -2z
+M4032 228l9 0 5 7 23 2 -7 3 36 5 -42 9 -7 0 5 -5 -35 2 -2 -2 16 -7 -28 -12z
+M4843 183l-1 5 -21 4 -28 -1 -7 -2 8 -6z
+M4549 183l20 1 5 3 -20 -2 -31 6 -4 -2 -21 -1z
+M4606 181l28 5 -56 7 -4 1 6 3 -12 1 -35 -4 25 -5 24 1 3 -6z
+M4605 416l-1 3 -2 -2 -9 6 -15 2 -9 -1 -3 -5 2 -6 11 -3z
+M4809 401l0 4 -15 1 -4 -3 -11 -1 -10 -7 12 -4z
+M5013 338l-15 0 2 -5 7 -3 13 0 13 6z
+M5454 206l-33 -6 55 2z
+M5868 312l-12 6 -26 -5 8 0 4 -4z
+M6420 320l-12 2 -6 -6 17 -1 3 2z
+M4077 1089l6 -1 -1 2 5 3 28 0 1 5 10 -4 -3 6 -27 1 -7 -4 -17 -2 -1 -6 4 -2z
+M4068 1021l15 6 3 9 6 4 -5 0 -6 -8 -8 -1 -8 -7 -8 -1z
+M4289 1088l-10 6 2 6 -7 1 -14 8 -11 -4 -3 -4 0 -3 12 -2 1 -4 13 1 19 -6z
+M3982 643l-6 3 2 6 -15 10 3 -4 -4 -3 1 -6 8 -6z
+M3851 684l-7 7 4 3 -6 2 -1 8 -4 1 -4 -9 -7 0 -6 -10 13 -5 3 5 1 -5 7 -3 8 1z
+M3813 688l3 6 -4 5 -12 -2 -3 -4 0 -3z
+M3663 1004l6 2 -8 8 -14 -5 16 -8z
+M1189 3275l6 5 -15 3 0 4 -26 1 -13 -2 7 -7 -15 -2 7 -4z
+M1073 3266l22 7 -12 3 26 -1 10 3 -2 1 7 3 -1 3 -25 -1 -23 -6 -7 -5 -12 1 -5 -5 4 -3z
+M2277 3402l-33 -11 36 1 8 3 2 4z
+M2443 3081l7 -2 6 5 -4 2 2 1 -8 -1 -4 2 -8 -2 6 -1 -3 -3 -6 0 10 -6 3 1z
+M2336 3089l-2 2 9 0 -18 6 -10 -3 15 -9z
+M2126 3213l3 1 -25 6 -29 3 -5 -3 27 -5 4 -3 7 4 4 -4z
+M2100 3195l11 4 -8 5 -19 -3 2 -3z
+M1638 3238l-1 4 11 -4 3 2 -3 2 5 2 10 -7 9 0 6 1 -18 6 26 -3 3 4 -1 3 -10 1 1 3 -42 -1 -83 -9 42 -5 8 4 24 -6z
+M2113 3262l-6 4 6 3 -4 3 -27 -5 -4 -4 16 -2 -9 -3 7 -2 21 2 3 2z
+M2240 3149l-16 6 -7 -5 16 -14 13 -3 -5 8 5 2 -11 4z
+M22 368l28 8 -33 5 -17 -1 0 -11z
+M2423 2825l8 1 -1 4 5 1 0 -3 5 0 4 2 -3 2 3 1 -18 6 1 3 -11 -2 3 3 -10 2 -2 -2 2 -4 10 -5 -1 -4z
+M2858 2881l15 4 11 10 -6 2 -16 -10 -22 -7z
+M2125 2667l-13 -2 7 -29 10 2 3 6 -1 5 -7 3 7 7 -6 4z
+M2394 2829l21 0 -23 14 -11 -2 14 -6 -7 -1 7 -1 -6 -6z
+M2110 2783l-2 17 -3 0 -3 -5 4 -7 -5 3 -2 6 -10 -1 5 -6 -3 -3 7 -2 -2 -2 6 -8 7 0z
+M2140 2696l-8 -1 3 -8 9 3z
+M2364 818l-25 -2 -29 -14 33 4 21 8 2 3z
+M2378 881l5 -1 -4 6 6 -1 6 -4 -6 0 9 -7 9 3 0 4 -16 7 -13 1 -3 -3 1 -9 11 -13 7 -4 3 5 -3 10z
+M171 527l20 -1 18 7 17 1 -20 7 -17 -9 -25 0 1 -6z
+M277 592l8 2 3 8 -11 3 -26 -9z
+M330 700l8 7 -19 1 -11 4 -6 -3 8 -7z
+M2055 1431l18 6 3 5 -13 -1 -7 5 -11 -4 -12 -8 10 -4z
+M2277 1431l10 1 1 3 -7 6 -25 -1 1 -10z
+M542 644l9 -1 -1 3 6 2 -4 3 -11 -1 5 3 -21 6 2 2 -6 4 -2 -1 5 -4 -9 -3 -3 1 4 2 -3 2 -7 -9 3 -4 9 -2 8 7 -3 -11 7 2 6 -1 1 -3z
+M552 633l8 2 -19 5 -9 -2 13 -4 -2 -2z
+M980 690l-4 6 -5 -4 -7 4 4 -13 7 -2 5 4z
+M929 673l7 1 2 4 10 4 9 8 -7 -2 -3 3 13 5 0 9 -22 -12 3 -1 -2 -4 -13 -4 9 -2 -2 -3 -8 2 4 -4z
+M933 660l8 2 -1 6 -7 -5 3 8 -8 0 -2 -7 -6 -4z
+M901 653l7 13 -2 10 -6 -6 2 -4 -9 -2 3 -5 -5 -4 -7 5 0 -6 7 -5z
+M906 637l9 0 9 10 -10 -8 8 14 -11 6 -3 -2 2 -7 -8 -17z
+M885 635l3 5 5 -2 8 2 0 4 -8 1 7 1 1 4 -12 -3 -3 5 -4 -1 -13 -10 5 -5 3 2z
+M1029 741l1 9 -4 4 -1 -9 -3 2 -6 -7 3 -6z
+M947 717l10 4 -8 6 7 -1 1 -7 10 -2 -7 18 -10 1 -5 -2 6 -1 -8 -3 -5 -10 1 -3z
+M965 736l2 6 -6 0 10 4 -3 2 9 6 -1 3 -19 -13 -2 -3 2 -1 -8 -3z
+M2324 871l36 1 -11 4 1 4 -6 1 -4 -2 2 -1 -3 -2 1 -2 -4 3 -7 -1 -17 -10 8 -7 -2 5z
+M2150 980l12 -1 -26 8 -17 0 10 -5 26 -5z
+M6638 1886l4 -2 6 3 -1 9 -7 5 2 8 -12 2 -5 7 -16 7 -16 1 -26 -13 2 -4 28 1 5 -10 2 10 14 -1 9 -10 6 -1 -1 -14z
+M6146 1968l-16 10 -22 8 -19 17 -12 4 -5 -2 2 -13 24 -13 6 -6 35 -7z
+M6501 2616l25 7 11 0 3 -3 9 0 10 -4 5 1 3 27 -3 -5 -4 6 0 18 -4 1 -3 -4 3 -1 -5 -2 -2 4 -3 -5 -1 8 -5 -1 2 3 -5 6 -16 -1 -1 -3 4 -2 -7 0 -7 -7 -6 -14 5 5 1 -3 -5 -3 -10 -16 -1 -15z
+M5531 178l26 8 -15 2 -1 1 7 5 -4 1 -67 5 -47 -7 27 -5 8 -4 -13 0 15 -5 49 -5z
+M5553 197l7 3 -7 5 19 -6 27 4 2 1 -5 3 -2 7 -13 0 18 7 -10 2 -38 0 -55 -5 -12 -6 -23 -2 39 -12z
+M5658 215l-10 8 28 -6 17 6 10 1 4 4 -12 5 -71 3 -27 5 -11 -2 14 -6 8 -8 11 -1 -2 -2 4 -4 11 -5 13 2 -1 -2 4 -2 14 3z
+M6401 283l15 4 4 -6 10 -4 77 12 -27 10 -24 -4 -2 -4 5 -5 -13 0 -4 1 2 5 19 9 -14 3 -9 -4 -35 3 -11 -2 -12 6 -20 -3 -23 -11 7 0 -1 -8 9 0 -3 -4 13 -3 14 -2z
+M6444 322l23 7 3 6 -76 -4 14 -1 14 -7z
+M6536 293l33 -1 3 3 44 2 -4 5 -31 3 -58 -9 6 -7 6 1z
+M7065 2499l4 -2 13 6 1 3 3 -1 6 11 -4 0 8 10 -2 11 17 7 -2 -14 6 5 7 18 23 7 15 -9 11 3 -6 17 -5 3 -2 11 -8 -4 -8 3 -3 7 3 2 -5 10 -17 21 -14 8 -3 -4 -5 0 -1 -4 -4 2 10 -14 0 -10 -28 -16 2 -3 15 -7 7 -20 -7 -14 3 2 4 -2 -9 -3 -6 -9 4 2 0 -7 -7 -3 -3 -4 5 9 -2 0 -13 -16 5 -5 -7 3 -4 -5 2 -4 -10 -11 7 0 -2 2z
+M7062 2626l17 -8 -3 7 4 -5 6 0 -5 5 6 -3 -6 7 1 4 4 2 -2 2 -20 23 -12 5 3 2 -4 2 10 5 1 3 -12 0 0 -2 -4 2 -5 -3 3 4 -19 7 -2 13 -3 0 2 3 -8 13 2 3 -9 3 -13 11 -12 2 -14 -1 -4 -5 -7 0 -6 -4 -14 2 -3 -2 4 -4 -8 0 0 -3 10 -2 -4 -1 4 -2 -5 0 2 -5 6 2 2 -2 -4 -4 4 0 -2 -2 5 -3 1 2 1 -4 6 -3 2 1 -1 -3 10 -8 17 -4 -1 -2 25 -12 -2 -2 9 -1 4 -7 2 3 0 -3 5 -5 4 -13 9 -5 6 -16 8 -5 6 0 -5 3 6 4z
+M6120 1614l4 0 2 7 -3 7 4 2 2 6 3 19 -8 8 0 11 -8 -21 -2 2 -6 11 4 5 1 9 -6 8 -2 -9 -6 3 -17 -10 -2 -12 4 -8 -11 -8 -3 0 -2 8 -6 -6 -5 3 -5 -4 -9 16 -4 0 -1 -5 7 -15 13 -4 11 -11 8 5 -1 8 8 -4 4 -7 7 1 2 -8 6 2 1 -4 6 1 -1 -15z
+M6022 1428l15 6 8 -3 -2 16 7 11 -7 18 -11 5 -4 13 6 11 1 12 9 4 0 -4 9 -3 6 2 3 9 4 -2 0 -4 10 4 -5 4 5 11 7 1 -2 10 -3 -3 1 -4 -13 -3 -3 -8 -11 -9 -3 0 4 10 -1 4 -16 -15 -9 6 -10 -5 -4 2 -1 -8 7 -9 -7 -5 0 8 -3 1 -7 -8 -7 -28 8 4 4 -1 0 -31 5 -17z
+M6269 1815l13 2 3 10 -3 7 2 12 5 11 1 -5 3 -1 1 8 3 -1 1 6 4 3 8 0 18 -22 13 -3 1 -5 16 -7 38 17 16 2 3 3 9 1 27 11 19 5 11 7 9 1 25 19 0 12 33 11 8 7 0 8 -14 0 -3 5 6 10 18 13 9 19 12 0 1 9 15 4 -5 2 2 4 20 5 -8 1 4 4 -7 3 -11 -6 -40 -6 -15 -13 -1 -7 -6 -2 -12 -17 -31 -11 -7 4 -10 -6 6 10 -9 1 2 4 -22 2 -6 -2 18 5 6 6 -1 4 -14 8 -8 -4 -22 1 -23 -20 2 -6 -3 4 -11 2 -3 -4 -6 5 -2 -2 5 -11 -7 -7 9 -1 -12 -5 5 -2 -8 -10 -2 -10 -3 -1 3 -2 -5 0 -1 -5 -15 -10 -26 -8 -16 -2 -10 -7 4 -3 -19 -3 -5 -6 3 -9 -7 7 -2 10 -9 4 -4 -8 2 -3 -2 -5 -16 -10 6 -2 9 2 10 -7 10 3 4 -10 -32 3 -6 -5 -1 -9 -19 -3 5 -11 23 -10z
+M6098 1780l-9 11 -14 3 -15 -4 -48 -1 -8 6 -4 9 1 7 12 16 10 0 9 -10 7 2 24 -8 6 5 -1 4 -10 -2 -13 13 -12 7 -6 0 19 20 2 6 -3 8 9 10 3 -1 0 7 -15 3 -1 6 -9 -2 -2 -3 2 -10 -14 -12 3 -15 -8 -2 -8 6 4 15 -3 29 3 9 -18 0 -4 -6 5 -25 -3 -11 -9 1 -3 -3 -1 -14 6 -4 4 -11 0 -11 4 -10 4 -4 3 3 -3 -15 11 -21 7 2 10 -10 10 6 17 1 8 3 22 0 23 -17 3 4z
+M5747 1920l6 4 14 2 7 10 35 3 8 -11 7 6 7 -1 20 6 5 12 4 2 21 0 7 3 0 12 4 7 -27 -9 -11 2 -24 -2 -44 -12 -28 0 -29 -7 1 -6 -6 -2 -19 -2 11 -8 6 -11 15 4 4 -4z
+M5530 1695l21 1 14 16 1 6 29 18 15 20 8 5 -1 -6 4 0 9 11 10 5 8 12 13 5 -1 4 -9 4 16 -6 6 4 3 5 -7 5 0 8 5 6 13 3 3 15 7 6 -4 10 6 -5 9 1 13 14 -4 10 1 28 -3 16 -8 -5 -5 4 -9 -5 -1 8 -60 -55 -14 -18 -12 -28 -13 -18 -10 -6 -11 -30 -18 -10 -2 -10 -13 -15 -10 -4 -17 -17 -8 -13 1 -5 8 -1z
+M5936 1666l9 -5 1 5 8 7 -4 9 10 -3 2 4 -3 3 8 -2 18 9 -2 5 -18 2 -1 3 7 9 -11 3 -6 -2 -4 4 6 9 -15 2 6 3 0 5 5 3 -1 2 10 13 -5 5 24 21 -9 4 -13 -6 1 4 -9 13 1 20 -13 9 -3 -3 0 6 -9 9 2 0 -2 7 5 1 0 4 -5 3 1 7 -4 2 2 3 -6 9 -25 11 -3 -15 -4 1 0 -4 -13 4 -2 -5 -5 1 -6 -6 -6 7 -9 0 -9 5 -3 -13 -15 3 -1 -3 -13 1 -6 -22 1 -12 -6 -6 -8 -2 1 -4 -4 -4 2 -10 -6 -6 -1 -9 1 -7 4 -2 -3 0 2 -5 11 -11 4 6 27 7 -3 -3 4 -12 -1 -5 5 0 1 -7 30 -8 18 -22 2 -7 20 -8 1 2 8 -1 3 -5 -4 -4 4 -4 6 0 18 -28z
+M4955 275l-128 19 -21 6 4 2 -15 3 -2 3 -8 -2 -4 4 -10 0 1 5 -17 5 2 3 -2 2 -9 -2 5 4 -18 7 -33 -3 -14 2 -11 -8 18 -4 14 -9 16 -2 -11 -3 18 -6 -14 -3 15 0 7 -3 -1 -2 15 0 9 -6 17 -4 41 -4 5 -5 65 -2 62 -12 19 1 9 5 -1 3z
+M4706 334l23 2 -7 8 -14 5 2 7 -4 5 23 17 24 7 -10 3 -18 -2 6 2 -2 1 -55 -5 -6 -1 4 -1 1 -4 10 -1 -15 -4 0 -4 -29 2 -10 -7 3 -5 20 -5 6 -7 -7 -2 16 -3 -2 -6 31 -4z
+M6455 712l5 5 -2 7 8 17 -2 20 12 33 18 33 -13 -12 -19 1 -11 23 0 6 13 19 6 1 2 8 -3 6 -3 -10 -14 -3 -10 16 -5 -11 4 -14 -2 -9 5 -8 -7 -15 6 -16 -2 -22 3 -11 -10 -11 -1 -10 4 -11 -1 -11 7 -3 8 1 3 -9 -7 -8z
+M6476 918l18 3 13 -8 -4 14 4 7 10 -2 -19 8 -19 2 -10 10 -4 8 -28 -12 -17 5 -10 -4 -3 5 16 10 -10 0 -8 7 -4 0 1 -9 -5 -8 0 -6 12 -7 -1 -7 15 2 4 -2 8 -24 -3 -13 1 -5 6 -2 19 17z
+M6425 973l4 -1 0 14 7 8 4 17 -11 21 -7 1 -3 4 1 21 -9 17 6 11 -8 4 -2 6 -10 6 0 -8 5 -6 -5 -1 -4 5 1 5 -9 -3 -8 14 1 -9 -4 -1 -10 10 -23 0 5 -3 -9 0 -1 -6 -5 7 6 8 -10 2 -9 13 -4 1 -5 -1 -6 -9 -1 -6 6 -6 -13 -3 -32 9 -17 0 -3 9 -8 -4 -17 1 2 -8 7 0 31 -22 22 0 23 -5 4 4 11 -1 4 -3 -1 -7 13 -13 3 -13 9 -2 -8 8 2 5 5 2 21 -9 12 -13 9 -5 9 -16 5 -14 -1 -5 -5 -1 5 -7 -1 -8 7 -4 2 -8 5 1 2 7 7 -1 3 -6 -9 1 0 -2 3 -5z
+M6287 1115l6 0 2 9 -7 4 -4 7 -11 -5 -7 3 -10 12 -6 -3 -2 -11 -7 2 12 -7 6 -8 5 3 8 -1 0 -5 7 -2z
+M6223 1128l11 0 -3 7 7 0 2 7 -7 9 -6 21 -6 -1 1 4 -8 5 2 -14 -5 3 1 7 -9 -4 3 -4 -2 -10 9 -10 -3 -1 1 -4 -6 -7 -1 7 3 0 0 3 -6 -1 -6 4 -1 -10 6 4 -8 -8 22 -14z
+M6020 1348l-3 14 -2 -1 -13 -23 1 -11 18 -28 11 -5 7 7 -11 36z
+M5818 1400l2 7 -7 7 -4 11 -8 6 -11 5 -16 -7 -1 -15 12 -12 18 -3 9 1 1 -3z
+M5200 1604l5 0 9 9 13 18 10 23 -4 17 -19 9 -12 -3 -5 -14 -3 -27 1 -2 1 6 6 -32 7 2z
+M4591 2049l8 12 6 34 4 8 -1 10 -4 6 -6 -10 -5 1 4 20 -8 15 -2 22 -43 129 -9 7 -12 2 -13 6 -8 0 -21 -11 -8 -14 1 -15 -9 -23 5 -21 6 -3 12 -26 1 -9 -8 -23 -1 -18 8 -14 2 -10 33 -9 5 3 -1 -4 3 -4 9 -6 3 5 0 -6 5 -8 2 -1 1 6 5 -7 4 0 -4 -6 5 -8 -1 -6 6 1 11 -9 2 -8 -2 -8 8 -7z
+M419 3396l-56 -2 -49 -9 3 -5 18 -6 17 1 54 13z
+M2193 3394l-24 -2 -5 -3 7 -6 18 -5 61 -11 15 1 -50 16 -9 5 -1 3z
+M2696 3376l31 1 14 13 -1 6 -15 4 5 2 -1 2 -124 12 -88 1 -4 -2 0 -4 19 -9 22 1 38 -13 0 -3 -7 -1 10 -9 -3 -1 4 -4 22 -11 57 -5 33 5 16 6 -3 5 -28 4z
+M2405 3407l-2 8 -15 4 -41 -2 -10 -5 -22 3 -50 -9 102 1 9 -2 -8 -1 -2 -4 22 -5 15 1 3 2 -2 4 10 2z
+M2199 3184l-1 2 8 0 6 6 22 26 1 18 -19 15 -63 2 -14 -4 6 -3 38 1 13 -2 -29 0 -5 -3 22 -4 -31 -5 -12 5 -17 -1 5 3 -9 3 -28 -6 1 -4 5 -2 14 2 -1 -4 4 -1 15 4 2 -1 -4 -4 28 0 -17 -4 7 -2 20 2 26 -4 11 4 -1 -5 -26 -5 17 -6 15 1 -15 -5 -28 -2 -3 -3 3 -10 -8 -6 6 -3 29 -3 6 3z
+M2217 2853l7 -1 5 2 6 8 -4 -1 -1 4 7 1 17 15 21 10 21 3 -5 4 -21 3 -108 -9 2 -3 20 -2 2 3 8 1 -11 -9 0 -4 6 -5 3 7 -5 0 8 7 10 -1 9 5 5 -2 -19 -7 -3 -4 1 -4 15 -4 -1 -3 -16 1 -5 -4 6 -5 -5 -4 9 1 9 -6z
+M1963 1337l24 1 17 4 10 10 12 1 21 11 3 -1 7 4 -4 1 2 2 3 -2 5 5 23 5 2 2 -2 6 16 1 15 10 -19 5 -1 -2 -3 2 -17 -2 -31 3 12 -11 -3 -5 -17 -2 -8 -6 -5 -11 -12 0 -18 -5 -5 -5 -11 1 -3 -4 -2 3 -11 -2 -5 -4 8 -2 -3 -3 -18 -1 -13 10 -10 1 -3 4 -9 3 0 -3 -8 2 11 -4 0 -7 6 -5 16 -6z
+M4018 195l28 4 3 -7 11 -1 6 0 -4 5 26 -3 49 4 7 5 -31 10 -34 4 -25 -3 3 -1 -54 -2 -10 -2 23 -3 -41 0 -10 -4 12 -2 -19 -2 29 1 4 -1 -7 -4 11 2 1 -2 -4 -2 3 -1z
+M3936 202l21 2 2 2 -6 6 15 -4 8 3 -2 4 24 4 14 -1 3 1 -5 1 18 5 -34 3 -11 4 -3 6 -11 1 -4 11 -13 2 -9 7 2 2 -5 3 1 3 -7 1 -47 -13 -7 -5 61 -6 -3 -2 -56 3 -8 -6 69 -7 -14 -2 7 -3 -28 4 -3 -3 3 -3 -8 2 -6 -1 -5 0 0 4 4 2 -30 3 -36 -14 21 0 -8 -2 -2 -2 4 -2 -2 -1 -16 3 -9 -7 1 -3 -2 -2 32 1 -2 -2 30 -1 4 2 -27 4 16 0 12 4 2 -5 16 -3 30 15 -10 -14 8 -7z
+M3793 982l3 8 -3 5 -2 22 -10 -2 -2 6 -6 0 -5 -5 3 -13 -3 -1 1 -8 -5 -7 0 -5 7 1 14 -8z
+M3790 944l1 13 -7 15 -8 -4 2 -2 -6 -5 2 -3 -3 -5 5 -5 10 -2 1 -6z
+M3912 1036l-10 15 4 8 -4 7 -12 -2 -5 -5 -32 -11 -4 -4 6 -8 3 3 8 -3 10 4z
+M2545 401l14 3 3 4 -37 7 -9 -3 11 -1 -3 -2 -22 -3 2 -5 10 0 -11 -4 10 -3 21 2z
+M1056 787l34 7 13 15 17 7 14 15 -5 3 -29 -8 -3 -2 7 -8 -3 4 -12 1 -6 -3 4 -2 -6 -1 0 -3 -12 0 0 -4 8 -1 -15 -6 -4 1 -3 -5 -12 0 -1 -6 8 1 1 -4 -12 2 -6 -4 9 -3z
+M2161 1406l20 -4 20 5 4 7 10 1 -7 3 18 4 7 7 -7 7 -11 -5 -25 5 -3 -3 -8 2 -8 12 -12 -12 -29 0 -8 4 -11 -7 4 -5 29 4 8 -2 -8 -10 2 -8 -15 -5 11 -5z
+M2607 1805l25 1 -9 22 -4 2 -2 -2 -2 4 -5 -2 -6 6 -14 0 -5 -11 3 -3 -4 -4 3 -13 8 -3z
+M3538 630l-2 4 -16 7 -1 2 4 1 -6 4 42 -2 5 5 -16 18 -14 4 8 -1 5 3 -14 4 -9 -1 15 3 9 -2 19 10 8 17 23 12 -2 2 6 8 -15 -2 7 0 11 7 2 4 -6 5 5 2 5 -3 10 0 12 4 2 6 -3 7 -7 3 -1 3 -9 1 3 4 -10 2 20 2 0 3 -24 9 -32 -3 1 2 -14 1 0 3 -19 -2 -8 1 -6 8 -10 -3 -18 7 -10 0 28 -23 21 0 14 -11 -17 7 -19 -3 3 -2 -6 -2 -10 2 -5 -2 -1 -4 20 -7 4 -5 -2 -7 -12 2 9 -7 10 -3 13 1 1 -4 6 3 -6 -4 4 -13 -6 0 -9 -8 3 -4 8 -4 -40 4 -2 -5 9 -10 -4 -4 1 -3 5 -2 -5 -2 1 -2 -9 5 3 -6 -6 4 -3 12 -4 1 5 -9 -2 0 0 -5 8 -14 -9 4 -10 -3 8 -3 -2 -1 6 -7 -5 -3 4 -3 -3 -2 3 -5 9 0 -5 -3 1 -4 7 0 0 -6 39 -2z
+M3456 699l21 -3 9 8 -4 3 6 0 3 3 -4 -1 1 6 -15 5 6 21 -8 12 3 2 -13 0 -22 8 -7 -1 0 4 -18 4 -11 0 5 -4 -10 2 10 -5 -15 1 9 -6 -9 -2 12 -1 -3 -3 5 -3 17 -3 -22 3 9 -5 3 -6 7 -2 -23 -4 0 -3 8 -1 -4 -3 6 -1 -6 -1 1 -5 -5 -1 1 -2 30 0 -1 -2 9 -6 -12 -1 7 -4 3 -5 12 -2 2 3 -2 3 7 -8 7 2z
+M4 421l19 4 6 3 -4 -1 1 2 12 3 1 3 5 -2 -11 -4 15 7 45 10 2 5 -2 2 10 0 -2 5 4 6 -3 4 8 1 2 4 6 -2 1 4 6 -4 -10 -4 5 -3 -2 -3 -9 -3 28 1 -3 2 1 2 1 -3 14 1 -10 -2 24 2 27 13 -3 1 6 -1 11 5 -16 4 -2 5 -16 -4 8 5 -2 1 -33 -4 11 5 -1 3 -7 1 7 1 2 3 -17 4 5 1 -2 3 10 4 -10 -2 0 4 -5 1 -5 -1 1 -4 -8 4 -16 -7 -18 -2 -8 -4 0 -5 -5 -4 -19 -3 -27 2 -2 -5 -9 -6 4 1 4 -8 -6 4 -6 -4 -4 5 -7 -1 -2 6 9 8 -13 9 0 -79z
+M3289 475l19 -3 -10 6 8 2 -3 5 9 -1 2 2 -3 2 17 2 -4 3 5 6 -6 1 -4 5 -7 0 -5 7 -80 20 -31 -3 -6 -3 2 -2 -5 1 -9 -4 -31 2 -1 -5 10 1 15 -7 -12 2 3 -2 -1 -2 7 -3 -10 2 -7 -5 -27 1 -5 -2 43 -4 3 -2 -15 -1 13 -5 -21 -3 -20 4 -12 -3 13 0 -5 -5 16 1 -11 -2 7 -1 -6 -2 7 0 -3 -2 3 -2 20 6 0 -3 -10 -3 9 -1 -12 -2 4 -2 9 0 21 8 -2 2 4 1 -1 3 -6 1 10 9 7 -8 7 2 2 -10 3 -1 14 7 2 -7 11 -2 14 9 -3 -8 15 4 8 -5 13 0 -1 -5 6 -1z
+M3707 732l-3 0 8 -1z
+M3936 935l-8 -1 10 0z
+M2291 1438l-2 -1 5 0z
+M2305 1444l3 1 -6 1z
+M1872 1472l-5 2 8 -3z
+M6880 3297l-5 -3 9 -2z
+M6897 3151l-4 -1 1 -5 4 3z
+M6953 3363l-27 3 -6 -4 17 2 13 -4z
+M6942 3346l45 4 -17 4 -22 -1 -13 4 -11 -7 9 -2 -5 -3 2 -1 10 0z
+M6997 3272l-7 -1 6 -5 3 4z
+M5620 3114l-15 -2 7 -4 13 3z
+M5316 3139l-10 -3 10 -1 3 3z
+M5331 3135l-6 0 8 -1z
+M4969 3246l4 -4 4 1z
+M5532 3121l8 2 -14 1z
+M5040 3213l-7 -3 0 -3 3 -2 5 5z
+M6852 3130l-6 -2 0 -3z
+M5577 3129l-5 -1 7 0z
+M5668 3109l-13 -6 8 1z
+M695 3314l-18 -3 8 -1z
+M668 3339l-10 1 0 -3 19 2z
+M628 3340l-14 -2 17 2z
+M613 3334l21 1 -23 0z
+M979 3292l-22 -3 23 -1z
+M1209 3282l-7 0 5 -2 -3 -4 18 2z
+M1265 3283l-13 -1 25 -4z
+M1053 3292l-11 -1 -5 -4 20 3z
+M616 3347l5 1 -14 -2z
+M360 3462l-21 0 -15 -5 43 4z
+M595 3336l-12 -1 15 0z
+M391 3432l-70 -4 30 -2z
+M615 3342l-31 -2 19 -2z
+M440 3442l-20 -6 23 5z
+M3482 3211l-5 1 -6 -3 10 -1z
+M3661 3212l-9 -1 13 -3z
+M3541 3224l-7 0 -2 -3z
+M3626 3205l-3 3 -4 -6 9 -1z
+M3549 3215l9 1 -14 7 -4 -6 -11 -3z
+M3691 3210l-7 -1 -3 -3 9 -1 2 2z
+M4571 3136l-5 -1 10 0z
+M3924 3200l-13 -3 22 -2z
+M4137 3208l-10 1 -8 -4 13 -3z
+M2978 3396l6 -3 24 5 -16 2 -32 -5 6 -2z
+M2921 3386l-53 0 21 -4z
+M3534 3211l-4 -1 7 -4 9 2 -1 2z
+M3188 3278l-1 5 5 3 -2 4 -6 -1 -7 -6 -18 -1 18 -3 9 -6 4 1z
+M3278 3254l-8 -3 3 -2z
+M2953 3393l-5 0 13 -2z
+M2686 3010l11 5 -16 -3z
+M2255 3389l-26 0 10 -4 20 0z
+M2497 3024l-6 -2 16 0z
+M2489 3063l9 3 -26 3 -2 -2 9 -4z
+M2483 3071l-8 -2 11 1z
+M2455 3091l-4 -2 11 -2z
+M2440 3038l7 2 -27 4 6 -4z
+M2360 3194l-11 -10 15 4z
+M2334 3097l-5 1 7 -3z
+M2353 3088l-9 2 7 -10 8 3z
+M2479 3062l-6 1 -5 -2z
+M2388 3051l15 1 -7 3 -4 -3 -15 1 7 -3z
+M2453 3076l5 1 -12 -1z
+M2385 3214l-4 -3 10 0z
+M2389 3221l-8 -2 7 -1z
+M2387 3077l-6 0 5 -4 3 1z
+M1777 3264l-7 0 3 -6 -6 -6 17 0 -2 4 2 4z
+M1509 3263l-7 1 -5 -4z
+M1699 3253l-4 0 14 -4 2 3z
+M2166 3205l7 1 -7 3 -2 -3z
+M2160 3194l-19 -3 10 -2z
+M2122 3267l-5 -1 12 -4z
+M2283 3117l-7 0 5 -6 6 0z
+M2268 3124l-5 2 1 -4 4 0z
+M2253 3155l-8 -2 12 0z
+M2253 3138l-5 0 3 -3 4 2z
+M6696 814l-4 0 4 -7z
+M4688 191l-12 -1 2 -2z
+M4823 181l-22 -1 30 -1z
+M4670 196l-26 -1 20 -3 13 3z
+M4742 193l-2 6 -26 -1 6 -2 0 -3z
+M4794 201l-16 -1 13 -2 7 2z
+M2090 2775l-3 -3 2 -11 3 -1 5 12z
+M2094 2814l-3 1 0 -5 7 0z
+M2112 2858l15 3 10 6 -22 -5 -9 -7z
+M2206 2898l25 1 -3 4 6 2 5 8 -16 -4 -1 -4 -6 -2 -3 3 3 3 -4 0 -12 -6 2 -5z
+M2098 2777l-6 6 -5 1 3 -2 -2 -5z
+M4675 1547l15 2 -16 5 -8 -5 5 -3z
+M4667 1315l-3 -1 4 -2z
+M4774 1396l-1 -3 5 -7 1 4z
+M4724 1262l-5 4 -13 1 9 -3 0 -3z
+M4440 1466l1 -2 2 5 -7 -5 1 -4z
+M4403 1486l5 2 -8 0 1 -2 -2 -4z
+M4566 1208l-4 -4 2 -4 3 4z
+M6969 2136l-5 0 -1 -3z
+M6966 2127l-7 -2 4 -3z
+M6969 2151l1 5 -7 -2z
+M6958 2109l-5 0 7 -3z
+M6935 2097l1 6 6 -4 2 10 -2 3 -7 1 -2 -5 -2 -15z
+M6948 2122l9 7 -8 2 -2 -8 -4 -1 1 -4z
+M6798 1971l-19 -10 -10 -10 20 10 8 6z
+M6750 1947l-8 -1 -13 -13 12 5z
+M6023 1678l5 3 -10 0z
+M2098 2757l-3 -2 6 -1z
+M2109 2772l-7 1 -7 -12 8 -4z
+M2309 2894l15 1 -19 2z
+M2380 2836l2 0 -1 3 -4 -2z
+M2142 2870l14 6 -13 7 -2 -2 4 -4 -6 0 -3 3 -2 -5 -11 -4 8 -3z
+M2258 2903l-5 3 -3 -2 -11 0 -5 -4 21 0z
+M2180 2897l12 1 2 4 -23 -4z
+M2254 2916l-5 -2 4 -2z
+M2109 2826l-1 2 -9 0 -5 5 3 -7z
+M2099 2806l-8 1 2 -7 9 2z
+M2104 2833l5 6 -3 7 -3 -1 -5 -9z
+M2172 2881l8 1 0 3 -3 2 -6 -2 -10 1 -5 -5 4 -3z
+M2125 2688l-5 4 5 13 -7 2 -10 -14 2 -4 8 -1 2 -5 6 2z
+M2114 2714l-8 -1 8 -10z
+M2129 891l-8 0 9 -5z
+M2126 888l-3 1 6 -3z
+M2362 854l3 1 -5 0 2 -4 10 -4z
+M5877 1942l-14 2 -8 -3 6 -3 20 1z
+M453 1763l3 2 -8 -3 3 1 0 -4z
+M820 1994l3 1 -6 2z
+M614 2154l2 3 -8 -2 -1 -4 5 -1z
+M153 2069l3 7 -7 0 -5 -6z
+M171 2081l-12 -4 9 1z
+M185 2087l-1 -1 5 -1z
+M6495 1535l-2 -4 5 -3z
+M6990 2191l-3 1 -2 -5z
+M6987 2179l-7 -2 0 -4z
+M6960 2229l3 0 -1 3 -3 1 -3 -5z
+M6948 2223l-7 -3 3 -4 -3 -2 5 1z
+M6923 2015l-7 1 4 -3z
+M6815 1966l12 26 -12 -13 -3 -12z
+M6834 2008l8 1 5 7 -11 -2 -10 -10z
+M6803 1980l5 3 -6 -1z
+M6755 1965l1 7 -5 -7 -7 0 6 -6z
+M6762 1974l-3 1 -1 -4 4 0z
+M6734 1958l-3 -7 5 3z
+M76 2675l-4 2 -2 -1 3 5 -3 1 -3 -1 2 -4 -6 -1z
+M6924 2815l-6 1 4 -5 3 0z
+M6963 2737l-2 2 4 2 -15 4 6 -7 0 -4z
+M6390 2131l-7 4 3 -6 6 -1 2 2z
+M6334 2076l4 0 -3 5 4 3 -1 2 -11 -2 1 -7 5 -3z
+M6327 2032l-3 2 6 -5z
+M6209 2034l3 2 -11 0 5 -9z
+M6212 2028l13 -4 6 5 -12 10 -9 -7 -2 -8z
+M6547 2668l-5 1 4 -3z
+M6479 2602l-2 -4 3 -6 3 7z
+M6567 2606l1 4 -8 -2z
+M6560 2595l6 5 0 3 -4 2 -7 -8z
+M6352 2515l10 2 -9 1 -4 3 -18 -3 16 -6z
+M6662 2315l-1 -11 4 -9 2 6z
+M6623 2270l2 6 -4 -5z
+M6002 1557l3 -1 1 4 -6 0 -2 -6z
+M6067 1611l1 -10 13 -26 -1 17 -6 5z
+M6092 1604l-10 4 -6 -4 11 -7 5 2z
+M6005 1695l-9 4 7 -6z
+M6042 1671l-3 1 -2 -5 4 -2 5 3z
+M6038 1529l4 2 -2 5 -3 -3z
+M6053 1554l-5 -3 4 -1z
+M6066 1543l1 3 -8 -8z
+M6074 1554l7 7 0 4 -12 -9 -6 5 2 -13z
+M6087 1527l-3 2 -3 -2 3 -9 4 5z
+M6561 1917l-5 -7 5 2z
+M6541 1839l8 2 -18 3 2 -5z
+M6609 1853l-6 0 -4 -4 6 -1 4 1z
+M6622 2000l4 -1 -1 5 -6 -2 -3 -8z
+M6607 1990l-5 -3 2 -3z
+M6611 1987l5 1 2 5 -9 -1z
+M6653 1979l6 2 0 3 -9 -4z
+M6671 2030l4 2 -9 -2 -2 -4z
+M6308 1813l10 2 10 7 -10 2 -3 -8z
+M6309 1832l29 4 -13 2z
+M6378 1968l-7 -2 5 -3z
+M6207 1834l1 5 -3 2 -10 -4z
+M6220 1826l-4 -1 -3 -6 8 -1z
+M6216 1800l11 6 -7 1 -8 -5 6 5 -3 2 -1 -3 -9 -2z
+M6169 1759l-3 0 -2 -5 8 -6 0 8z
+M6151 1806l1 6 6 4 -3 2 -6 -2 -3 -6 1 -3z
+M6163 1833l-12 2 -3 -3 5 -5z
+M6295 1914l-1 12 -5 1 -6 -6 4 -4 -3 -3 7 -5z
+M6291 1929l-5 8 -4 0 0 -13z
+M6259 1918l-2 2 6 -14z
+M6166 1873l-8 1 9 -4z
+M6064 1891l0 5 -3 -1 -2 8 5 4 -11 6 4 -21 4 -4z
+M6053 1905l-2 3 -5 -2 1 -11 7 -3z
+M6041 1909l-5 -4 2 -4z
+M6065 1882l-3 3 -3 -4 5 -1z
+M6120 1836l7 0 -17 3 -2 -2z
+M6099 1834l7 4 -18 2 -1 -3 1 -4z
+M6064 1823l1 5 4 -3 1 4 -5 0 -2 3 0 -6 -5 6 0 -8z
+M6217 1966l3 -4 4 1z
+M6227 1960l-5 0 1 -6 10 -12 -1 11z
+M6197 1959l-3 2 -2 -5 4 0z
+M6156 1962l6 1 -2 2z
+M6136 1953l-7 6 -13 1 4 -7z
+M6059 2018l-2 -3 10 -6 1 4z
+M6038 2012l-4 -1 6 -2z
+M6092 1963l9 1 2 3 -15 1z
+M6086 1967l-3 4 -4 -2 6 -5z
+M6078 1965l-7 6 -6 0 3 -5z
+M6066 1967l-5 1 3 -3z
+M5908 1939l-3 -2 6 2z
+M5958 1719l-3 1 -2 -5z
+M5926 1877l-5 3 0 -11 4 -4z
+M5794 1824l-5 2 1 -6 5 1z
+M5766 1726l-4 0 3 -2 -5 -4 5 -4 3 4z
+M5634 1758l0 6 -4 1 -2 -5z
+M5650 1771l0 2 -10 -5z
+M5661 1785l-11 -2 0 -5z
+M5663 1783l-9 -4 1 -2z
+M5692 1776l0 7 -3 -4 -4 1z
+M5696 1804l4 2 -11 -2 2 -4z
+M5689 1807l3 2 -5 4 -2 -4z
+M5675 1807l-6 0 2 -2z
+M5764 1860l-3 5 -4 -3 -5 2 1 -13 11 3z
+M5550 1771l9 10 -3 8 -14 -18z
+M5647 1910l-5 -4 5 1z
+M5609 1864l0 3 -5 -11 5 4z
+M5597 1847l-5 -2 -1 -4z
+M5583 1836l-6 -4 -5 -8 2 -5 5 0 6 14z
+M5529 1753l-15 -10 4 -1z
+M4240 876l3 1 -13 -4z
+M4058 623l-7 3 -10 -5 12 -3 5 2z
+M4316 496l0 4 -5 -3z
+M4138 227l-10 -3 12 2z
+M4181 222l13 0 -36 1z
+M4601 199l-10 -2 15 0z
+M4628 201l-26 -1 17 -2z
+M4251 198l-21 0 43 -2z
+M4756 169l15 3 -14 1 3 2 -11 2 -35 -1 -5 -2z
+M4694 178l60 6 -36 3 -37 -3z
+M4615 179l-8 -1 12 0z
+M4772 179l7 4 -20 1 -15 -4z
+M4873 168l-31 -2 34 1z
+M4766 166l-8 0 30 -3z
+M3825 228l17 7 -20 -4 -11 -9 8 1z
+M3984 312l-8 -2 8 0z
+M4663 375l-3 6 -15 -8 11 -1z
+M5093 343l-11 -3 17 -1z
+M5110 331l-3 0 14 -2z
+M5153 354l-16 0 15 -7 15 3z
+M5190 346l-17 -3 10 -5 8 4z
+M5295 311l-7 0 9 -1z
+M5333 300l9 1 -3 2 -14 -1z
+M5243 292l-3 3 -10 -2 10 -3z
+M5531 274l-5 4 -20 -2z
+M5526 259l-21 1 26 -3z
+M5390 256l-7 -1 11 -1z
+M5125 207l27 3 -31 -3z
+M5201 183l-21 0 4 -2 25 0z
+M5725 236l-5 0 14 -2z
+M5748 255l-3 -1 9 1z
+M5850 268l3 2 -14 -3z
+M6091 323l-4 -2 6 1z
+M6319 292l-10 0 5 -9 9 5z
+M6583 267l-15 0 20 -3z
+M6324 322l-16 -7 13 3z
+M6984 408l-28 -5 11 -3 21 3z
+M6873 628l-4 1 6 -9 16 -4 1 6z
+M6933 703l0 3 -18 -12 11 0 -1 3z
+M6728 787l-5 -2 6 -2z
+M6718 794l-10 5 -4 -4 10 -3 8 -7z
+M6640 862l-6 1 12 -6z
+M6594 887l-5 1 10 -8 12 -4z
+M6572 894l-19 6 -15 12 20 -20 8 2 10 -4 1 3z
+M6612 620l-3 -1 5 -1z
+M6359 698l5 1 -10 8 -5 -4 -4 1 7 -8z
+M6344 698l-3 3 -7 0z
+M6534 925l-2 -1 6 0z
+M6524 910l7 1 -13 7 -7 9 -2 -2z
+M6078 1314l-4 0 1 -2z
+M6165 1267l-8 4 -4 7 5 -12 4 1 3 -5z
+M6189 1236l-6 -1 11 -5z
+M6212 1195l-4 -3 5 0z
+M6367 1044l-2 -1 0 -5 5 -4 -1 4 3 1z
+M6299 1114l-6 0 7 -5z
+M6175 1104l-5 -1 4 -3z
+M6127 1136l-4 -2 4 -3 11 -1 -1 3z
+M6125 1113l-3 -2 5 -2z
+M5808 1378l2 3 -4 -1z
+M5679 1773l-6 0 3 -2z
+M5597 1671l1 2 -3 2 -2 -3z
+M5478 1663l-1 2 -4 -5 3 -5z
+M5454 1569l-3 -6 5 -8 1 -22 4 -4z
+M5474 1426l-4 -3 5 0z
+M5474 1409l4 4 -3 0z
+M5416 1358l-6 1 4 -6 -2 -10 5 7z
+M3421 383l-3 0 15 -6 7 1z
+M488 1420l-6 -1 -3 -14 5 -5 -1 -6 13 6 8 10z
+M456 1376l10 1 -12 1z
+M470 1381l10 4 -8 3 -6 -7z
+M444 1371l3 3 -9 0 -3 -6 6 -2z
+M413 1361l-9 -2 9 -3z
+M7148 762l-3 0 8 -4z
+M7074 753l-6 -1 8 -2z
+M7056 740l13 3 -10 2 -9 -4z
+M145 591l10 3 -16 -4 3 -2z
+M386 694l3 -2 1 4 -6 1 -1 -4z
+M403 697l-8 5 7 -7z
+M283 719l-5 -2 8 1z
+M241 733l-23 10 8 -8 6 -1 2 -4 9 0z
+M268 722l7 -1 -6 5 5 0 -9 4 -21 4 21 -8 -6 -2 0 -3 8 -1z
+M151 755l-3 0 6 -2z
+M129 757l11 1 -20 0z
+M106 759l-12 1 20 -4 -3 -2 6 -2 3 1 -2 4z
+M68 763l3 2 -10 3 5 -8z
+M57 766l-10 0 11 -5z
+M42 767l-6 -5 11 1z
+M5074 2863l-5 1 -4 -4 12 2z
+M4157 1081l-3 0 0 -4 11 -6 -3 8z
+M4136 1044l5 2 -9 0z
+M4117 1064l-2 0 6 -2z
+M4100 1045l-6 -4 5 1z
+M4122 1036l-4 -1 2 -2 -3 -4 6 0z
+M4128 1013l3 7 -8 -1 2 -3 -4 2 -4 -2z
+M4109 1000l-2 4 -6 -1 0 -3z
+M4095 988l-5 -2 4 -2z
+M4119 997l-6 0 5 -2z
+M3256 1143l10 2 -6 2z
+M3273 1232l-6 8 -5 -7 16 -5z
+M3326 1222l-3 1 8 -8 -1 5z
+M3316 1237l-6 1 5 -2 5 -10 3 -1 -2 10z
+M3349 1651l-8 -2 7 -2z
+M3292 1237l-1 7 -7 -2 2 -5z
+M3097 1461l-3 0 -1 -3 6 -2z
+M3242 1244l-2 3 -3 -2z
+M3142 1475l4 2 0 2 -5 0z
+M3243 1230l-2 -7 4 3z
+M3118 1468l-4 2 -2 -2z
+M3131 1500l-5 1 -1 -8z
+M4490 2042l0 5 -6 -4z
+M4469 2038l-4 -3 1 -8z
+M4394 1960l-2 -1 6 -6z
+M4390 1923l0 6 -6 -6 2 -9z
+M4753 2210l-7 -1 7 -9 3 4z
+M4716 2227l-9 -2 -2 -4 1 -3 7 0 4 5z
+M3775 1725l4 2 -5 9 -5 -1z
+M3733 1798l-3 1 -1 -4 5 -3z
+M3819 1126l-5 -1 1 -3 5 2z
+M3512 716l-8 3 8 -7z
+M3498 691l-5 -1 0 -3 3 -1z
+M3484 673l-10 1 3 -4 -3 -1 4 -2 7 3z
+M3477 681l1 6 -4 1 0 -4 -4 2z
+M3481 684l-2 -2 6 -4z
+M3574 589l5 2 -5 11 0 -5 -7 -3 6 -1 -4 -3z
+M3516 734l3 0 -6 3 -4 -5z
+M3549 615l-2 0 5 -1z
+M3539 619l6 2 -12 -1 2 -3z
+M3456 557l3 2 -7 -2z
+M3467 555l0 3 -4 0 2 3 -8 -7z
+M3476 633l-7 5 2 2 -10 5 -3 -1 5 -2 -4 -2 0 -4 6 0 -1 -2 11 -4z
+M3477 650l0 4 10 1 -7 4 -1 -3 -14 -5 8 -4z
+M3456 646l2 1 -2 2 -6 -1z
+M4000 593l5 2 -10 3 -1 -3z
+M4024 535l4 0 -3 2 -3 -3z
+M3983 642l-2 0 6 -1z
+M3931 674l-3 0 0 -5 14 -15z
+M3902 700l-8 -2 0 -3 9 2z
+M3874 712l-7 3 -4 -2 1 -4 4 -3z
+M3851 701l-9 1 3 -3z
+M3827 702l8 2 0 2 -14 -1 0 -4z
+M3801 702l-5 0 -1 -3z
+M3815 705l-3 -2 7 -6z
+M3821 655l-4 0 6 -1z
+M3766 704l2 -5 0 3 5 0z
+M3808 943l0 3 -6 -2z
+M3686 1003l-9 -4 8 0z
+M3629 1022l-5 0 3 -4 5 0z
+M3058 1027l-6 -2 5 -1z
+M3087 1043l9 0 -5 3 -8 -4z
+M3896 900l-7 -2 2 -2z
+M3952 945l3 1 -8 -2z
+M4012 1032l3 7 -8 -3 4 -5z
+M4018 1044l2 2 -4 1 -4 -4z
+M4002 1011l-9 -6 6 0 -2 2z
+M3679 765l3 2 -8 -1z
+M2580 409l-5 0 -2 -6 13 0z
+M2859 489l-3 0 0 -3 5 1z
+M2529 379l-8 -2 7 -3 3 3z
+M2500 344l-11 5 -13 -3z
+M2675 584l-3 3 -8 -3 12 -3z
+M1149 837l3 5 -7 -7 2 -3 2 2 -3 1z
+M1067 808l-6 -2 0 -3 4 0z
+M1096 798l-2 -6 4 3z
+M1202 1118l7 1 -5 2z
+M2200 975l-5 -1 4 -2z
+M1902 1207l-4 0 7 -2z
+M2047 1315l-2 2 4 0 0 8 -4 0 -5 -9z
+M2047 1361l-5 -3 5 1z
+M2055 1282l-3 -2 3 -3 0 -8 -5 -6 -9 -1 8 0 10 7z
+M2119 1346l-4 0 -1 -3z
+M2139 1376l-2 4 -11 0 4 -4 5 1 4 -3z
+M2116 1356l7 -11 0 4z
+M2067 1290l10 7 0 10 -3 -3 3 -6 -13 -7z
+M2103 1342l-7 -5 1 -2 -3 -8z
+M2094 1316l-4 1 2 -2 -7 -9z
+M2045 1306l0 5 -6 3 -8 -7 4 0 2 -11z
+M1949 1369l-8 2 -5 -3 5 0 -3 -4 2 -3 6 1z
+M2030 1265l12 1 -17 4 -5 -4 4 2 4 -4z
+M1992 1297l-4 4 7 -8z
+M1766 1426l-2 0 5 -1z
+M1861 1394l-1 -4 5 -2z
+M2383 1510l-4 1 -3 -8 5 2z
+M2380 1597l-18 2 8 -4 0 -7 -3 -2 15 -3z
+M2323 1577l-1 5 -10 -2z
+M2373 1475l-3 0 1 -5 6 5z
+M2139 1351l6 2 -8 -1z
+M382 628l-5 -1 9 -3z
+M540 658l-7 1 1 -3 8 1z
+M550 630l-3 -1 6 -1z
+M672 591l6 1 -10 3 -2 -3z
+M645 604l-2 -1 13 -10 5 1z
+M640 599l-5 0 7 -1z
+M943 702l5 0 -2 4 -15 -12 7 2z
+M920 663l5 4 -4 10 -5 1 2 -7 -5 -8z
+M934 689l-7 6 -2 -5z
+M973 698l2 4 -7 -3 0 -4z
+M945 669l-4 0 2 -5 6 4z
+M958 678l-1 3 -4 0 -7 -5 6 -6 7 5z
+M944 675l-5 -2 8 -2z
+M995 721l-3 2 -6 -1 5 -4z
+M1003 737l-13 -8 11 2 4 4z
+M819 408l-5 0 8 0z
+M1997 1859l-2 1 1 -5 6 0z
+M2563 1829l-2 0 8 -16 6 -2 2 2 -3 7z
+M2605 1795l-3 5 -9 -1 2 -4z
+M2587 1803l-6 4 -2 -2 4 -4z
+M2611 1802l-8 0 7 -4 3 2z
+M2591 1797l0 3 -3 -1 5 -11z
+M1793 1815l-4 -3 6 -2 1 3z
+M1812 1818l-4 0 6 -4z
+M1968 1653l-5 -2 1 -3z
+M1771 1809l-3 0 -1 -3 4 -1z
+M1775 1799l9 16 -7 5 -7 -3 8 -6 -7 -11 -3 0 5 -3z
+M1789 1807l-6 -2 1 -2z
+M1337 1219l-7 -5 -2 -5 8 5z
+M1356 1220l-2 5 -4 -2 2 -7 2 -1z
+M6092 1570l-5 -3 3 -1z
+M6060 1971l-2 1 5 -2z
+M5000 470l-11 -4 13 0z
+M5537 276l-2 0 2 -3 4 1z
+M5603 208l-5 0 8 -1z
+M6829 422l-6 -4 -1 -6 8 -5 2 3 -5 3z
+M1868 380l19 -3 17 2 2 -12 -13 -1 -11 -6 12 -5 20 4 -11 -5 5 -2 -15 0 -6 -6 8 -5 20 3 -24 -6 21 -7 12 1 -2 -3 10 -2 36 -1 9 8 11 4 0 3 6 4 -19 9 13 -3 -7 5 5 2 -4 1 -1 3 15 -6 6 0 -4 -3 5 -2 17 4 0 4 8 3 -5 -4 3 -5 24 3 -16 -3 -4 -2 2 -2 30 -3 24 3 13 5 -17 12 15 -7 18 0 -1 4 -18 3 10 0 -6 10 10 -9 13 -2 3 1 -10 6 10 -4 10 6 -2 -5 8 -3 25 4 9 4 -29 9 18 -4 22 0 -2 5 -23 7 12 -1 -3 7 9 -9 18 -5 32 5 3 2 -3 2 -31 7 25 -3 -4 4 5 1 10 -3 -2 -2 5 -2 5 0 10 5 3 6 -16 0 -25 5 38 1 13 4 -47 3 13 -1 13 2 -3 5 -28 -1 22 3 5 4 25 1 -7 2 4 3 -1 3 5 0 0 -3 9 -2 -7 9 12 -4 2 3 7 -1 -1 4 3 2 0 -5 8 -3 3 1 -3 4 7 -1 16 6 -5 1 2 3 -14 0 2 1 15 1 5 -3 11 3 -13 9 26 -2 6 -3 16 8 -16 0 10 5 -5 2 -14 -2 3 2 -3 1 11 4 -12 1 4 3 -5 4 -10 0 -6 -4 1 3 -5 1 6 1 0 7 -5 6 -15 -4 2 -5 -6 6 -17 -13 19 -11 -11 4 -17 2 4 -4 -8 1 -19 -10 -6 2 1 5 -13 -3 14 8 -3 2 -10 0 -12 -6 -6 1 11 2 0 5 7 2 -2 4 8 -2 9 4 -5 2 10 6 3 5 1 -4 9 3 0 3 5 -4 10 3 4 2 -6 3 10 1 -11 3 9 5 9 0 -2 3 8 4 -3 0 1 9 -3 0 -11 -10 3 10 8 7 -10 -1 1 6 -22 -9 -1 2 -3 -1 -5 -4 -1 4 -24 -14 4 7 -16 -7 -8 1 15 11 9 1 -1 2 35 16 -3 2 2 4 -5 1 -47 -9 -19 -9 -13 0 -17 -5 3 -2 -8 1 -13 -7 12 -4 -18 -3 3 -3 -7 2 -19 -12 4 -4 -13 0 -3 4 -2 -4 -11 -5 -4 2 4 5 -20 0 -1 2 -22 3 -19 -2 -7 -5 2 -8 14 -4 -2 -3 2 -2 30 4 7 4 -2 3 3 1 2 -3 -9 -6 45 -4 -4 -5 -13 -8 27 -12 5 -6 12 -4 -22 -22 -10 0 -1 -7 -5 0 2 3 -8 -1 -10 -4 3 -2 -4 -1 5 -2 -3 0 -35 7 1 -6 12 -1 6 -3 -17 -6 5 -3 -17 0 5 -3 -15 -1 -3 -8 -11 0 -15 -7 -7 4 12 4 0 4 -6 1 -51 -3 13 4 3 2 -1 1 -13 -4 -15 2 -17 -3 -53 -1 -10 -2 -4 -4 2 -2 -30 4 -19 -5 -12 -11 46 1 -51 -8 -7 -11 8 -4 -4 -2 1 -4 9 -7 2 -6 11 -6 20 -6 19 -3 35 1 -22 11 -11 10 7 6 2 11 24 11z
+M2210 140l62 1 -41 6 71 -5 28 2 -3 2 11 3 -3 2 31 -1 10 3 -20 6 -130 15 78 -4 -95 22 -23 -3 9 6 -36 3 30 1 -16 3 5 1 -6 2 -21 1 -39 -3 -5 0 24 2 5 3 -46 4 -28 -2 26 5 22 0 -1 4 -81 -1 14 3 33 -1 36 6 -9 3 -30 1 24 3 -15 7 -41 1 -2 9 -8 3 -41 1 -22 -5 7 4 -15 1 51 2 6 5 18 -1 6 3 -6 6 -50 8 -4 -1 3 -3 -2 -2 -32 -5 6 5 -33 0 -6 -5 -2 7 -21 1 -22 -6 -5 4 -13 -1 -3 -3 0 4 -18 0 -2 -7 -2 2 1 5 -20 -2 1 -7 19 -4 35 -3 -18 -5 -8 -5 2 -2 25 -1 23 8 22 2 18 -2 20 -11 -24 9 -21 1 -9 -1 0 -4 -5 -4 27 -5 -14 -1 2 -6 -16 9 -12 0 6 -5 -20 4 -13 -1 1 -4 14 -7 36 -3 35 3 30 -5 -53 0 -3 -1 19 0 -33 -12 -23 -4 -4 -5 2 -3 56 0 40 11 24 2 8 -1 -18 -1 -40 -12 123 -11 -37 -2 8 -4 28 -6 -46 7 -11 5 -25 4 -38 1 14 -3 -59 5 -29 -3 27 -7 39 -3 -50 2 -38 8 -31 -5 55 -3 31 -5 -93 5 -8 -1 16 -3 -9 -2 4 -1 37 -3 -54 3 -6 -1 16 -4 -38 0 73 -9 21 3 39 -1 -31 -4 34 -5 45 7 6 0 -8 -2 4 -1 63 8 -61 -11 15 -2 -8 -3 26 1 -8 -3 4 -1 45 2 -28 -4 5 -1 48 1 30 7 9 -1 -31 -8 54 0 35 6 -16 -5 28 -3 22 4 -9 -2 29 -2z
+M1714 365l10 0 15 8 3 6 -2 4 29 13 -15 -1 -4 3 10 1 -18 8 20 2 14 -2 -5 2 21 2 -17 3 15 8 -1 9 6 4 7 -5 5 -10 7 -5 25 9 4 10 -10 0 1 7 19 15 16 -6 3 -6 9 -5 5 -12 17 -2 -5 -2 5 -4 -11 -4 -2 -12 63 4 -8 3 9 2 1 3 17 1 -11 6 14 3 -13 6 -13 0 7 6 4 -1 -1 5 15 9 -3 9 -39 14 -23 -12 -11 1 7 -1 11 5 7 10 -16 0 -19 -7 -22 1 0 3 15 5 -30 15 -10 0 -36 -12 -34 0 31 3 19 9 38 3 -21 20 -14 4 -8 -2 1 3 -18 -4 4 4 -6 -1 3 4 -3 2 -13 2 -58 -11 3 6 6 0 -3 -2 25 5 -6 3 12 -3 23 8 -2 7 -13 3 -18 0 8 4 -12 1 -4 3 4 5 -13 -4 6 3 -9 5 -5 0 6 4 -12 5 -12 18 -5 2 2 2 -3 23 -3 4 13 7 -1 8 5 -9 18 0 15 29 -7 8 44 -6 35 8 27 16 36 8 10 5 -3 5 6 -4 23 0 30 5 4 5 -4 11 5 9 -3 15 14 12 -5 5 8 0 16 9 4 7 -8 6 7 -4 8 0 15 11 -7 -7 0 -5 8 -5 8 8 3 -6 -5 -5 11 -10 -6 -8 -7 -20 2 -7 -14 -13 38 -13 21 -14 4 -10 0 -14 -7 -11 -13 -10 -19 -8 1 -5 14 -10 -2 -2 2 -4 8 2 -3 -2 4 -6 -6 -2 3 -1 -5 -6 4 -2 -6 -2 4 -4 -12 1 14 -15 -10 -6 -3 -9 16 -5 33 6 -2 1 9 -2 14 4 19 -7 20 7 -1 5 10 0 4 3 -3 2 11 0 -4 3 9 6 22 2 6 4 11 -3 1 3 -7 7 2 8 -20 1 18 3 3 4 -2 7 7 1 -4 9 -5 -2 -7 4 7 1 22 -4 6 3 3 5 -2 7 -14 5 13 -3 8 -9 2 4 -3 3 6 -5 1 8 3 -4 17 -6 7 -6 5 3 2 4 -1 -7 13 -5 -6 -3 6 -2 -2 -3 9 1 -7 -3 -1 -5 8 1 -2 -3 7 -9 6 2 2 2 -7 3 9 -1 1 6 4 -1 6 6 -4 2 11 4 -11 3 14 0 -1 4 5 -1 4 5 -14 6 19 -2 -4 5 -9 4 15 -3 11 5 0 6 -11 2 12 2 -2 3 13 5 0 6 -23 -2 15 5 -4 3 10 1 -5 2 7 1 1 3 -3 1 22 4 -1 3 4 3 -8 9 17 -5 6 2 -8 8 12 -8 5 1 4 6 17 -1 11 6 -25 11 -23 4 -7 5 -5 -1 6 3 -5 5 34 -15 14 -2 -7 -2 18 1 5 7 -7 4 3 3 17 -6 11 6 3 5 0 11 -10 2 11 2 -5 1 7 4 -27 15 -30 3 -32 21 -32 3 -20 -4 -76 2 -9 4 -8 13 -19 3 -27 20 -27 -5 24 7 -4 7 -25 19 -19 5 -16 7 -10 9 -16 4 7 4 -15 7 23 -9 8 -11 21 -11 32 -10 34 -26 44 -16 22 -2 19 3 7 5 -6 0 5 3 0 3 -20 11 -14 -4 -15 4 17 2 5 5 12 -4 6 3 -4 7 -8 5 9 1 -1 3 7 13 13 2 1 1 -4 2 15 5 12 0 -1 2 16 -4 3 4 9 2 1 2 -3 2 8 1 -45 13 -6 -1 0 4 -8 -3 -2 3 -4 -1 0 4 -24 17 -13 -6 -1 -7 7 -8 -5 1 33 -17 6 7 1 -4 15 -3 -30 0 11 -10 -7 -2 -3 6 -22 9 -4 -2 1 -2 -8 6 -13 -1 2 6 -21 9 -8 -2 -2 5 -5 -2 1 -4 -10 11 -7 2 -1 -2 -3 5 -8 0 -13 18 5 5 -9 5 6 2 6 10 9 -2 -5 -5 3 0 3 8 -14 3 -1 -3 -9 4 0 -5 -5 -1 -2 8 -28 2 -22 11 3 -6 -2 -4 0 7 -6 7 6 3 -3 12 1 -4 -8 12 -9 9 0 -4 -12 -7 2 -6 7 -4 -8 4 -2 6 9 14 -2 4 3 3 -18 26 -1 -5 7 -11 -4 0 0 -8 -4 1 -4 -3 0 -3 5 -1 -7 -1 4 -3 -4 -1 4 -4 -2 -2 7 -4 -2 0 3 -2 -4 -1 -7 7 -3 -1 2 2 -2 2 3 14 -5 -4 6 9 -13 -7 -5 1 4 -10 -5 10 21 10 -2 4 -3 0 -12 -9 16 12 1 4 -4 2 -6 -5 9 9 -19 -6 12 4 3 5 10 0 9 22 -8 -17 3 11 -7 -4 0 3 -8 3 -4 -5 0 6 14 0 -1 5 5 -5 2 2 0 4 -8 6 -18 -4 11 6 -6 5 -5 -3 2 2 10 1 0 3 -17 5 -2 -3 0 4 -7 5 -4 7 0 -4 -1 5 -17 4 -7 9 -1 -3 -1 5 -13 7 0 3 -14 3 4 2 -3 2 -4 -3 2 5 -8 6 -2 7 -4 4 2 2 -3 2 -1 7 5 20 15 26 1 12 -3 -12 -2 3 -3 -8 16 39 -2 19 -7 12 -12 2 -1 -3 4 1 -8 -12 -7 -3 -5 -10 2 -4 -4 3 1 -8 -6 2 -8 -13 6 -7 -5 -3 0 6 -4 -3 4 -21 -28 -24 -25 8 -8 -8 2 -4 -3 3 -14 -5 7 0 -3 -2 -19 3 4 -2 0 -2 -6 4 -14 2 4 -1 -4 -8 -3 7 -15 -1 -14 5 -11 -4 -4 1 -1 3 4 2 9 -2 -1 3 3 2 5 -3 1 5 -7 4 14 8 -3 4 -5 0 -1 -4 -14 -7 2 2 -2 6 -7 -3 -5 3 -11 -3 3 0 -2 -5 -5 0 -8 -6 -7 6 -19 -5 -13 1 0 -5 -1 6 -17 6 4 -3 -5 0 1 -4 -5 1 2 7 -19 14 -8 3 5 -3 -13 -1 5 5 -7 1 -2 4 -6 1 2 3 -8 3 3 4 -3 6 -6 -2 5 4 1 15 6 9 -10 33 -4 36 2 10 9 11 -2 6 0 -6 -7 -10 11 27 28 38 -2 0 14 2 15 11 40 -11 10 0 1 3 7 2 5 -3 -3 -6 14 -9 1 -8 4 -4 3 -21 11 -5 27 -6 24 2 1 -2 -3 0 6 -1 5 4 0 8 -18 27 6 1 -5 5 3 1 -7 21 -4 -5 0 -7 -6 10 5 2 -4 32 -12 15 6 3 0 -4 9 5 9 -4 16 3 11 -1 7 -4 10 2 11 -2 14 4 10 8 -4 -2 -3 2 7 4 5 0 -3 -3 6 2 4 5 -5 3 4 10 -6 12 0 27 -3 -1 1 -5 -3 4 1 10 -3 3 4 4 -4 7 10 20 20 17 5 10 6 0 -2 -4 7 6 10 1 29 -16 10 1 25 10 21 22 -2 -12 12 -9 5 -7 8 -2 2 -15 -3 1 9 -13 8 -6 10 2 -3 3 2 2 5 -11 17 0 34 -23 7 2 2 6 -5 6 -11 4 7 18 -10 17 10 15 7 -2 4 -11 -9 -17 1 -8 27 -11 6 1 0 -4 -8 1 -2 -6 6 -6 7 14 16 1 9 6 5 13 38 -3 8 8 14 4 28 -9 -11 -3 48 -2 -20 4 4 5 -1 5 4 -3 5 8 4 -4 7 7 0 -3 3 -2 16 11 -9 15 -7 0 6 4 23 -4 27 17 6 8 -3 19 5 -9 8 1 15 12 1 13 5 -9 21 6 1 -5 30 1 6 2 -2 9 6 -9 19 7 12 10 0 4 2 -2 3 3 1 7 3 -6 4 12 2 -5 7 4 10 39 5 6 10 4 1 10 -17 19 -11 6 -14 25 -13 4 14 1 21 -13 4 16 6 5 22 -5 -7 18 9 -15 10 -8 5 2 2 -2 -2 -7 7 -8 14 0 0 -2 39 14 2 7 5 -5 6 7 3 -1 2 6 -4 4 2 2 4 -4 1 4 -4 4 -2 13 9 -15 3 1 -2 6 16 -8 38 10 31 -1 29 17 27 24 33 5 5 8 8 29 0 19 -10 26 -11 9 -10 16 -16 11 -3 7 0 -3 -7 17 -11 15 -5 2 -4 -7 -3 4 2 2 -7 14 1 9 2 0 -2 12 3 24 -6 27 1 10 -10 11 -3 26 -23 34 -1 15 -14 6 -6 6 -1 7 -18 0 -4 -4 -1 5 -14 2 4 -2 -3 -2 -16 3 2 4 -16 7 -2 4 -10 0 -18 9 -23 16 1 2 -5 5 -4 -3 -2 4 -5 -2 7 5 -5 5 1 7 -3 1 4 19 -5 28 -19 15 -23 38 -23 17 0 -5 7 -2 9 -5 2 -8 3 0 6 -8 0 -5 2 0 1 -4 -9 2 -6 -6 3 6 -3 8 -1 -2 -3 9 -9 6 -5 10 1 5 -10 20 -30 30 -15 6 -15 -3 -11 2 -19 -9 -14 1 -12 -16 2 -10 5 -5 -2 -10 1 10 -5 3 -3 11 3 11 -3 2 5 8 23 13 -5 11 6 8 8 2 -1 11 -16 23 -13 7 -58 11 -25 -4 1 9 5 2 -3 1 1 9 -5 7 3 9 -3 5 -24 5 -25 -8 -4 1 -2 6 3 20 12 7 6 -1 1 -3 -4 -1 9 -2 3 4 1 8 -9 4 -9 -8 -9 3 -2 2 15 4 -19 12 0 15 -8 7 0 7 -11 -1 -15 6 -13 16 2 8 14 11 19 3 1 8 -9 6 9 2 -33 20 -9 21 -7 2 -8 -7 0 4 -7 1 12 3 -11 5 -8 13 3 -1 3 11 -8 1 10 2 11 12 -17 -2 -7 5 -24 6 -4 21 -6 2 -17 -5 -5 -6 9 -2 1 5 2 0 1 -5 9 -4 1 -5 -21 7 -5 6 -10 -4 6 -10 25 -3 -24 -1 -8 10 -11 -4 8 -3 3 -4 -10 4 -8 -1 -6 -11 9 3 3 -3 9 1 9 -4 5 5 -3 3 4 -2 -1 -11 -12 -5 11 7 -18 5 -5 -5 -9 -2 5 -2 0 -7 -17 -4 -6 -7 8 -1 -2 -4 3 -2 17 12 3 -9 -7 7 -4 -5 0 -2 5 0 -14 -6 6 -5 8 1 -7 -4 0 -4 9 0 -5 -3 3 -9 -5 10 -3 -2 0 -16 7 -2 -9 -1 -3 -9 24 3 -4 -3 -2 -7 -5 6 -6 0 -8 -5 2 -3 8 1 -7 -3 7 -5 -3 -8 -4 2 -10 -3 0 -5 -11 4 2 5 -5 -5 16 -11 -3 -6 18 -2 1 -5 3 -2 3 1 -4 12 -8 3 9 -1 1 -6 3 -1 1 5 -5 10 2 0 5 -13 -3 -8 10 -3 6 2 -10 -4 1 -3 14 -10 1 -3 -12 -6 5 -10 -2 -7 7 -5 -2 -8 4 -3 -2 -5 2 -1 5 4 -2 -8 -6 -2 10 -8 -5 4 -8 -4 -6 6 -7 -1 -7 -13 6 -23 5 -3 3 -12 -5 -14 1 -9 -4 -14 1 -3 8 -1 12 -31 8 -10 4 -19 7 -10 -2 -11 6 -9 -5 -40 1 -6 5 -4 2 -10 -4 -14 6 -11 11 -41 -1 -11 5 -11 -2 -12 3 -22 -4 -6 5 -8 5 -27 -5 -62 -20 -14 -4 -8 -71 -38 -17 -15 -9 -16 4 -10 -19 -26 -1 -8 -9 -7 -22 -54 -25 -37 -23 -14 0 -3 4 -1 1 -4 -9 -20 2 -8 9 -10 15 -10 6 -13 -2 -11 -2 10 -2 0 1 -4 -6 7 -13 -10 4 -5 -3 -17 7 -5 2 -5 3 0 -4 -5 9 -10 -1 -13 24 -8 1 -5 -4 -3 5 -5 4 2 0 -12 16 -7 14 -24 -3 0 -1 -3 -1 2 -1 -6 -2 1 4 -10 -5 -17 6 -5 -4 -8 2 -8 -21 -29 5 -7 8 5 -7 -7 -2 2 -4 -2 0 3 -2 -6 -9 -6 -10 -1 -5 3 -1 5 -14 8 9 14 -17 6 -4 -14 -4 5 -5 -1 -5 -9 -19 -3 -3 1 -1 4 -8 -12 -3 -1 3 6 -6 -2 -3 -2 3 -4 -3 -7 -17 -8 -2 -7 -11 -7 7 9 -4 4 -10 -6 -5 -8 4 -7 -5 -5 3 -4 -38 -36 1 -3 5 2 -3 -8 -6 -1 -4 5 -14 -3 4 2 -40 -14 -18 -2 -59 -46 7 6 -13 -4 1 -3 -4 1 -2 -2 -2 2 4 2 -34 11 -25 -6 -20 -12 -19 -3 -23 -10 -21 -15 -31 -8 -9 -10 -21 -9 -11 -14 -3 -8 8 -4 -5 -4 5 -6 1 -8 -9 -10 -3 -13 -23 -25 -16 -11 4 2 1 -3 -9 -2 -7 -10 5 1 -15 -10 -5 1 3 -5 -6 3 -4 -3 -1 -6 7 -4 -4 -6 -9 -3 -4 -8 -11 -4 -2 -7 1 -4 -11 -2 -21 -21 -18 -33 0 -11 -11 -3 -3 -4 -8 1 -16 -8 3 5 -2 10 7 23 34 32 2 11 8 7 10 16 3 2 -2 -6 5 4 5 18 12 19 1 10 6 5 2 -5 17 17 -2 7 -10 5 -7 -14 -34 -25 0 -14 -7 -13 -12 -8 -3 -7 -9 5 -28 -21 -1 -2 15 0 5 3 -4 -5 4 -10 -18 -18 -14 -8 -8 -21 -12 -15 1 -6 -9 -10 -8 -19 -13 -8 -6 -1 -2 -5 -13 -2 -9 -6 -21 -4 0 -10 -25 -25 2 -10 -12 -7 -2 -7 1 -5 8 6 -5 -10 15 -1 -17 -2 -2 6 -10 -3 2 -4 -16 -14 -3 -18 -10 -11 6 -22 -10 -27 8 -18 4 -38 -1 -12 16 1 -17 -3 0 -6 2 3 1 -4 -4 -4 5 -2 -6 0 -5 -14 -5 -6 -1 -9 14 5 24 0 3 5 -10 11 5 -1 -3 -1 10 -9 -3 6 2 6 -3 2 -2 -3 -4 4 8 0 6 -4 -1 -9 3 -4 -5 -3 2 -3 -5 -3 3 -1 -1 -5 -13 -8 -1 -2 7 -3 -8 1 2 -7 -7 6 -8 -3 -1 -4 4 3 4 -2 -5 -1 -1 -8 -5 7 -11 -3 -7 -9 4 -9 -4 7 -9 0 -1 -3 -2 4 -9 -1 -7 -2 11 -2 -12 0 3 -3 -3 0 0 -4 -11 4 -13 -6 6 -9 14 -2 -13 0 -6 4 -4 -3 1 -11 7 -3 4 -1 11 7 -10 -8 5 -5 -1 -3 -1 4 -16 8 -5 9 -5 -7 6 -3 2 -5 -6 4 4 -11 -6 1 -3 -6 -13 -8 6 -3 -1 3 19 6 -15 -6 -1 -4 4 -2 -8 0 -12 12 -16 -9 6 -9 8 -2 -9 1 -7 -4 18 -21 -5 -2 -5 10 0 -17 -2 5 2 7 -3 7 -7 4 -6 -1 -4 -7 6 -3 -8 -13 2 -3 -15 4 -3 7 -3 0 -2 -4 7 -8 6 -1 -13 -4 -12 -10 0 -3 -13 -2 -4 -10 11 2 -9 -6 7 -1 -10 1 -7 -4 3 -9 -6 5 -9 -3 -10 -9 -4 -11 -3 4 8 19 -16 -3 -3 -8 4 -2 -3 1 -3 -4 -2 6 -15 -6 -1 4 9 1 11 7 -11 4 -19 -7 -19 -11 -26 -8 6 -3 0 -5 3 1 1 6 2 -4 4 -1 -9 -3 -19 6 -20 -4 2 -2 -2 -2 -5 3 -26 -3 -24 2 -1 -3 -14 -4 4 -6 -11 5 -13 -2 5 -3 -18 -2 3 -1 -5 -2 1 -3 6 -1 -34 3 5 -5 -12 3 3 0 -3 4 -4 0 6 3 -8 4 14 0 -10 10 -19 -2 -4 7 -2 -3 -10 7 -8 0 -7 6 -20 0 18 -10 -8 2 -8 -3 9 -9 2 -10 17 -5 27 2 -19 -5 14 -7 -6 0 -7 4 -12 0 -20 6 -19 15 -10 -1 8 6 -11 3 4 1 -2 2 -11 1 -11 10 16 4 -1 4 -17 9 1 3 -15 3 -29 13 1 3 -5 4 -35 11 -3 3 5 2 -4 2 -2 -2 -4 4 -14 4 -3 3 -2 -4 -29 9 -5 0 1 -3 4 0 -6 -1 -11 9 -7 2 -5 -4 0 5 -9 -1 -5 4 1 -5 8 -2 24 -14 10 -2 6 0 -2 2 4 3 2 -2 8 1 -5 -4 5 -6 28 -12 4 2 1 -5 7 -5 9 -5 8 1 -5 -4 2 -7 8 -3 -6 -1 0 -3 11 -7 3 -8 -7 5 -21 6 -6 -5 1 -3 7 0 -6 -2 -8 3 0 10 -3 1 -14 -10 -5 2 -9 -5 -20 8 -16 0 9 -3 -2 -4 3 -2 -7 -1 3 -9 -11 -14 9 -8 -15 9 3 1 0 4 -27 4 -23 -14 -6 -1 11 -7 10 3 -1 3 7 -3 5 3 7 -3 -10 -2 6 -1 -30 -1 5 -3 -10 -2 2 -1 -6 3 -6 -5 0 -4 -5 1 -1 -3 7 -1 -6 -2 10 -1 -2 -5 10 -7 9 -1 -2 -2 5 -2 -4 2 0 -6 8 -3 -3 -2 3 -1 9 -1 7 2 -3 3 9 -1 20 -10 16 2 11 -4 3 -3 -4 -9 -10 -4 11 -3 1 -4 -5 -3 -12 3 -19 8 -10 -5 -2 1 5 2 -2 2 -11 -4 -26 3 -23 -3 -7 -3 2 -4 -11 -4 16 -3 -25 -2 -14 -5 34 -10 15 0 -3 -3 27 -6 16 1 -5 -1 2 1 -5 7 7 2 35 1 10 -5 8 2 -1 -3 -15 0 -15 -11 5 -1 15 10 27 1 -2 -4 -21 1 -9 -3 5 -6 -2 0 -37 -2 -12 -10 -53 -15 8 -2 4 -9 38 -1 15 -4 8 -5 4 -7 21 -12 3 2 -6 2 39 -9 3 1 -3 4 5 1 1 -4 8 0 -14 -3 8 -3 36 -1 29 -11 -2 1 19 5 -11 3 4 2 16 -5 19 6 19 -3 19 2 -3 4 14 2 -4 2 54 -1 31 6 62 4 28 -2 36 9 44 3 27 8 52 8 -13 -5 6 -2 -6 -1 15 -7 14 -1 1 -4 10 4 -5 5 35 -8 -2 -2 27 -3 10 -5 22 1 -26 9 -22 2 -29 14 14 1 3 -2 -4 0 1 -4 18 -7 15 0 2 5 17 -10 24 -5 -5 3 6 1 23 -10 -9 -3 3 -3 15 5 13 11 17 7 12 -1 -4 -4 12 -7 -5 -1 9 -2 3 8 6 1 -8 5 3 2 16 -1 10 -8 26 0 32 8 58 10 36 -1 17 4 13 7 -3 3 -13 0 -14 7 6 2 53 2 49 -6 8 5 12 1 4 6 5 -4 12 7 0 3 -10 0 25 14 -9 -7 -1 -4 12 1 -16 -18 4 -2 -1 -3 28 -3 13 -8 -14 2 -3 3 -20 0 -3 4 -19 -3 7 -6 44 -6 9 1 6 9 18 7 21 -1 23 7 78 -1 -6 -3 1 -2 21 8 9 -2 -8 -4 -13 1 -9 -9 17 -1 -3 -2 2 -1 10 1 7 5 11 -1 -5 5 15 -4 -8 15 4 5 9 -1 -2 2 8 1 0 3 -20 -1 12 9 -5 -7 13 0 3 -6 -8 -10 4 -5 14 -1 26 -11 -4 -1 -4 -7 -4 4 -11 0 10 -6 -3 -1 0 -3 13 -2 -3 3 6 -3 -4 -2 -12 1 -8 -4 -28 -4 -9 -5 -1 -5 6 -4 7 0 -2 -1 2 -2 -9 0 -4 -2 1 -7 9 -5 10 1 3 -3 -9 -1 13 -7 13 -2z
+M1985 745l-26 -6 4 -3 14 0z
+M2128 444l-18 0 -5 -4 26 1 1 3z
+M2042 531l7 4 -8 3 -12 -6z
+M1960 541l-2 6 -18 9 -14 1 -4 -6 10 -9z
+M2009 552l6 4 -8 11 -12 -3 0 -6 5 -5z
+M1509 257l-13 -1 -17 -11 15 2 15 6z
+M1690 244l47 3 -14 4 -43 -1 -6 -3z
+M1624 200l0 4 -3 2 -24 -6 8 -3z
+M1803 255l-23 -2 -4 -4 21 -1 9 3z
+M1729 299l0 8 -20 0 -41 -8 13 -8 21 -4 20 5 8 5z
+M1404 227l7 2 2 4 -79 0 48 -8z
+M1233 288l-21 0 38 -10z
+M1494 342l-33 -12 7 -4 22 -1 18 3 0 6z
+M1600 321l17 4 30 -3 11 2 2 3 -13 3 8 2 -24 9 16 -2 11 6 -1 2 12 -1 2 5 -7 3 4 2 -3 3 3 4 -20 4 -12 0 -2 -4 -3 2 5 6 -9 3 -10 -1 -29 -16 -22 -3 -20 -9 3 -5 7 -2 19 8 15 -1 2 -5 5 2 -8 -6 14 0 -10 -3 -11 1 -12 -4 10 -2 10 3 -10 -6 20 -1 -5 -2z
+M1902 495l8 -4 49 16 7 9 -4 4 21 -2 12 6 -16 7 -27 -5 -1 -5 -17 -4 -27 17 -15 4 -7 -12 -29 2 5 -6 14 -5 -2 -8 6 -20 5 -6 5 -1 6 2 3 4 -3 2z
+M2086 434l12 3 -2 14 -30 4 -6 0 -4 -5 -1 -7 10 -8z
+M2009 327l47 3 22 12 -68 3 -9 -2 -5 -7 -12 -3 -1 -6 9 -2z
+M1646 271l3 7 -1 5 -6 2 10 2 1 5 -11 0 5 5 -8 -1 1 3 -45 1 -5 -4 7 -1 -12 -2 31 -7 -72 2 13 -6 24 2 -7 0 -4 -2 1 -2 -8 -2 6 -3 -12 -1 7 -3 39 11 3 -1 -8 -3 11 -1 -17 -2 8 -1 -18 -4 17 -3 23 4 -2 -3 6 -2z
+M1531 214l11 1 6 7 18 -4 13 3 -2 3 23 1 8 4 -5 2 2 3 15 6 -3 3 -16 1 -13 -2 -9 -6 -31 -1 -3 -2 -35 1 -10 -4 29 -1 1 -1 -10 -1 13 -2 -17 -1 6 -2 -5 -2 -15 4 3 -5 -17 -1 4 -4z
+M1762 177l25 11 28 2 1 5 7 2 13 1 -8 -3 2 -3 16 1 1 3 -5 2 14 1 4 3 -6 6 19 -1 7 3 7 -2 12 6 -38 7 -13 5 -6 -1 2 -6 -5 1 -4 7 5 2 -15 -1 3 4 -4 4 -25 -8 11 9 -19 -4 -4 1 6 2 -21 0 -29 -5 20 -2 -28 -1 -8 -3 10 -1 -20 -3 57 -8 -30 -2 -46 3 -13 -2 27 -7 -29 2 -12 -4 -6 -6 42 2 8 -3 -23 1 -20 -3 17 -1 -12 -4 0 -3 4 0 40 3 -31 -6 5 -3 40 -3 -19 -2 0 -2 23 0z
+M1714 262l22 3 -7 6 11 -3 34 -2 15 4 -17 1 42 3 -2 2 -40 0 42 8 -7 5 15 2 5 -4 9 3 13 0 6 -2 26 4 -2 -2 42 -6 36 -1 50 8 3 4 -18 4 20 3 -19 0 4 2 -3 4 -33 3 -20 -2 -3 -5 -8 -2 3 3 -4 3 -18 2 -12 -2 -67 2 -3 -1 4 -5 -4 -1 -20 6 -20 -1 -8 -2 1 -2 -12 3 -9 -3 -4 -5 1 -1 -6 -3 0 -3 7 -5 -3 -4 -18 -10 -43 2 -16 -5 8 -2 -25 -3 10 -1 -7 -3 18 -2z
+M1676 229l26 3 -9 3 8 3 -41 6 -13 -6 14 -1 -22 -4 -5 -3 5 -1 -6 -4 19 -1z
+M1391 238l17 1 -25 4 14 2 -1 5 -35 3 -24 -4 -3 -5z
+M1289 253l-16 4 11 4 -9 1 6 4 -21 3 -5 5 -15 -2 4 -8 -2 0 -18 6 4 3 -8 4 -12 -4 -3 5 4 2 -7 3 -10 0 -9 -7 -7 4 -24 1 -5 -1 1 -3 -6 0 10 -5 17 -1 49 -17 45 -1 3 -1 -7 -1 11 -2z
+M1434 279l12 1 -6 4 16 -2 6 4 4 -2 -3 -3 3 -1 16 0 6 1 2 5 -12 12 -21 3 -34 -2 -73 13 -20 -1 -18 -4 31 -7 24 0 12 -5 -53 4 -3 -4 8 -3 -11 -1 -3 4 -7 -1 3 3 -2 1 -11 2 -8 -2 -7 3 -37 -6 7 -4 42 -5 -40 1 43 -5 -33 -1 9 -5 28 1 -21 -3 17 -4 16 1 8 5 22 0 17 5 -4 2 10 1 10 5 39 1 3 -4 -18 -5 8 -3 -17 -6 29 -8 8 1 -4 3 11 7 -6 3z
+M1737 317l56 6 -24 12 2 1 -13 9 -42 0 9 2 4 4 -12 9 -21 -1 -1 -9 -7 -8 -1 -16 19 1 -9 -5 4 -3z
+M1651 407l23 6 11 9 10 1 -27 8 -46 -10 -7 2 -6 -4 21 -5 -1 -5 10 2 -5 -4 4 -4 8 0z
+M1310 348l18 -1 3 -4 8 -3 36 6 -13 7 4 1 30 -7 -9 -7 13 0 25 9 11 17 8 1 10 -5 -8 -5 -11 -20 6 -1 -2 -3 31 3 22 8 10 16 10 8 -2 11 18 8 10 3 1 -3 30 10 9 0 4 7 -3 3 -9 -4 -3 3 -12 -3 -7 3 0 3 -17 -2 8 4 -1 5 19 -6 3 1 -1 4 5 1 -1 4 -21 4 -44 -2 2 -4 -23 -1 -10 -6 -16 9 -40 6 -71 4 -11 -5 -3 -9 -56 -4 -12 -8 -2 -5 52 -5 59 0 -42 -8 -77 1 -16 -6 62 -11 -53 2 -6 -1 10 -4 -25 -2 1 -5 15 -5 -6 -4 3 -2 36 -10 38 -6 9 1 3 8z
+M1205 318l11 -2 2 4 11 -5 21 0 42 15 -71 16 -11 8 -14 2 -8 14 -23 1 -22 7 -9 -1 -14 -11 -37 -6 4 -5 13 -7 1 -5 8 -2 -5 -4 20 -12 -8 -3 -10 -9 64 -4 39 6z
+M1709 285l-7 -4 8 -1 4 4z
+M2012 761l-5 -1 8 -2z
+M2021 675l-5 7 0 -6 -6 7 -5 1 4 -7 -9 5 11 -13 -2 7 6 -8z
+M2000 676l-1 -2 9 -3z
+M1999 605l-2 0 5 -2z
+M1664 341l-6 -1 1 -3 9 2z
+M1653 309l-8 1 7 -3z
+M1635 323l-23 -1 35 -3z
+M1796 412l-2 3 -4 -2z
+M2102 433l-10 -5 8 -1 4 4z
+M2029 585l-2 1 8 -2z
+M2020 436l-3 -3 6 2z
+M2066 532l-13 -4 4 -2 10 4z
+M2304 549l8 1 -11 1z
+M2346 459l-3 0 9 -3z
+M2235 595l-2 -1 4 -5 7 2z
+M2193 549l-8 -1 -9 -5 15 2z
+M2303 573l-12 -6 13 0 3 1z
+M2242 409l-6 -1 9 -1z
+M2011 404l2 2 -4 1 -10 0 1 3 -16 -4z
+M2039 406l0 2 -16 2z
+M1938 474l3 1 -6 -2z
+M2016 423l-4 -1 15 -9 8 1z
+M2060 417l-6 -1 -1 -4 14 1z
+M2299 562l4 3 -8 -3z
+M1862 398l8 2 -16 -2z
+M1925 484l10 2 -17 -1 -7 -7 13 3z
+M1868 445l-6 -2 -1 -5 5 -4 6 2 0 6z
+M1907 488l-9 -3 -1 -5 8 3z
+M1555 280l5 1 -26 4 5 -3 -14 0 -5 -1 4 -2 -12 -1 33 -4z
+M1575 268l-7 0 27 -3z
+M1520 268l19 3 -26 2 -5 -5z
+M1540 237l-5 0 9 -1z
+M1566 246l-14 -1 -1 -2 29 2z
+M1805 270l-8 0 -8 -5 12 -2 5 2 -2 2z
+M1678 290l-15 3 -3 -2 13 -4 8 2z
+M1694 310l-11 -2 7 -1z
+M1323 245l-15 0 -9 -4 14 -3 15 5z
+M1178 285l-3 0 7 -4z
+M1329 265l-26 -1 19 -2z
+M1518 299l-16 -2 11 -6 10 2 4 3z
+M2491 769l-12 4 5 6 -19 21 -1 8 12 -10 1 3 13 -1 -13 8 6 -1 -5 4 14 -1 1 3 2 -3 -2 8 17 -9 1 4 10 -2 7 3 1 3 -12 7 6 0 -2 2 5 1 -8 5 21 -5 -2 5 -14 8 4 0 -4 4 4 3 7 -7 9 -2 -6 12 7 -5 3 4 -8 17 -11 1 0 -10 -8 6 -3 -1 6 -11 -7 -8 -6 9 1 -3 -8 3 -9 10 -10 1 -2 -3 22 -13 -11 0 -5 4 -11 -1 6 -2 0 -4 -18 5 -32 -4 -18 2 -2 -6 20 -11 -16 -1 6 -4 -1 2 4 1 6 -10 8 2 -2 -2 2 -3 -4 -3 4 -3 4 1 -3 -4 10 -16 5 -2 -2 -2 5 -6 7 -7 13 -4z
+M2518 805l2 2 -6 1z
+M1596 424l-8 1 0 -5 5 0z
+M1594 390l-8 -3 8 1z
+M1690 409l2 1 -2 3 -5 0 0 -4 -5 3 2 -4z
+M1577 412l-4 -3 7 2z
+M1563 428l-9 -2 9 -2 3 2z
+M1509 432l-10 -3 9 0 3 2z
+M1442 452l-5 -1 0 -4z
+M1438 460l6 0 -3 3z
+M2365 649l2 3 -7 -3z
+M4044 593l4 1 -1 3 -5 -3z
+M4097 500l-5 -1 8 0z
+M4199 404l-4 0 2 -2 4 1z
+M3762 533l-6 -1 5 -1z
+M3769 527l-3 -1 10 -1z
+M3995 396l7 2 -6 0 -4 -3z
+M4069 384l-12 5 -17 -2z
+M4016 398l-8 0 5 -3 3 1z
+M4112 377l11 2 -17 0z
+M4072 389l-7 5 -7 -2z
+M4080 389l-7 -3 6 0z
+M3877 435l5 0 -17 5 1 -3z
+M3859 443l-3 1 6 -5z
+M3950 408l12 4 -3 4 -23 3 4 -6 7 -1 -2 -2z
+M3985 399l7 1 -16 8 -15 0 12 -4 10 -9z
+M3915 429l11 -6 5 3 -11 6 -35 4 23 -8 3 -5 -1 -4 13 -4 -7 5 3 5z
+M3904 421l4 3 -4 4 -17 -2 9 -2 5 -4z
+M3825 503l-10 0 5 -3z
+M2019 281l-13 1 17 -4z
+M2167 253l-17 -1 21 0z
+M2703 158l-38 -5 -12 -5 19 -2 30 4 3 2z
+M3227 163l-8 0 -11 -5 6 0z
+M3248 203l-21 3 -10 -3 34 -4 1 2z
+M3220 241l-3 0 -3 -8 7 -1z
+M3228 279l-10 -8 1 -5 6 1z
+M3240 292l2 4 10 3 -30 0 1 -5z
+M3241 247l-5 0 10 -4z
+M3001 129l83 6 -124 3 -1 2 139 -3 13 5 59 6 -32 6 -136 5 7 2 88 -1 17 6 16 -1 11 -6 32 0 4 2 0 5 -7 5 -31 10 -1 3 69 -17 44 5 27 -8 37 0 56 6 -34 8 -26 2 4 3 -5 2 -45 4 16 2 -11 4 -59 0 -14 5 2 5 14 0 -1 8 8 3 -43 11 4 2 -16 17 18 -4 27 4 4 2 -28 0 9 5 36 2 3 2 -1 5 -5 3 -38 -3 -22 4 -15 -2 -5 2 14 3 8 6 33 3 -2 2 9 5 2 5 -3 6 -19 -2 -23 6 -12 -2 11 3 14 -2 4 5 -5 3 4 0 9 -7 8 0 14 9 1 4 -38 5 -16 -3 4 -5 -5 -1 1 3 -8 2 3 2 -3 3 4 1 36 3 -6 8 -34 4 -18 -3 -18 -7 -11 3 -16 -5 14 6 -25 6 -24 -4 14 4 -20 2 68 -5 42 10 0 10 -5 1 0 5 -35 -8 -12 -11 -40 7 37 -4 2 8 -10 2 13 0 52 13 -11 5 0 2 2 3 2 -4 11 -1 5 19 -18 2 -1 -8 -5 8 -13 0 -12 -4 -12 -11 -27 -7 -24 -2 25 3 4 5 -21 6 -34 -1 8 3 -3 4 -18 4 51 1 -23 7 5 1 7 -4 30 -3 67 5 -18 4 1 2 -16 1 2 3 -11 0 0 3 -18 4 2 2 -28 9 -74 10 -10 -1 2 3 -8 1 -27 -8 3 4 -3 1 4 4 -19 7 -20 18 -11 6 -11 4 -13 -4 4 6 -15 6 -3 -3 -2 4 -8 -1 -14 5 -5 -2 14 -12 -17 -2 8 3 -8 7 -7 -2 6 6 -39 3 11 4 -13 6 -17 0 3 4 6 -1 9 8 -12 6 -16 -2 20 3 1 8 -10 5 -7 9 -15 -3 10 5 -5 4 -21 1 16 3 -3 8 4 6 -10 3 6 0 -8 19 -7 5 -17 -2 14 4 2 7 -4 2 -13 -2 6 4 -5 1 -10 -2 4 -7 -8 5 -16 -4 1 -3 12 -6 -13 4 -13 -3 -2 -4 6 -8 -20 8 -27 1 9 -5 -13 0 -1 -4 -9 -2 -3 -4 -5 -2 2 -2 -4 -4 11 -4 -15 2 1 -5 -15 -4 0 -5 10 -7 -12 5 -21 -17 -2 -7 26 -4 -5 0 1 -2 -22 4 -3 -2 9 -7 11 -3 7 0 7 5 -2 -5 -8 -1 -9 -9 5 8 -10 3 1 -3 -2 1 -13 11 -7 -19 -6 -4 29 -9 -29 7 -13 -3 2 -8 -6 -1 44 -17 -37 14 -11 1 -1 -5 5 -5 20 -5 -26 -2 -4 -3 2 -5 26 -7 38 4 -11 -3 4 -2 -28 -1 -28 6 12 -13 31 3 9 -7 -21 4 -24 -2 7 -6 9 -2 20 3 9 -1 7 -4 -9 1 3 -8 16 0 -16 -1 6 -9 9 -3 -3 -3 4 -2 -39 0 -35 -7 -11 -6 8 -2 27 1 42 7 -12 -4 1 -5 -10 -3 15 0 -40 -4 -2 -2 26 -8 -33 2 6 -4 -4 0 -9 -10 3 -1 -6 1 10 8 -11 5 1 4 -15 2 -18 -4 -1 -3 7 -8 9 -5 -15 3 -1 -2 7 -1 -6 -2 14 -2 3 -6 -18 -3 7 -7 -16 -4 5 -4 -8 -8 -20 0 11 -1 0 -5 9 -2 -46 -16 6 -3 -5 -4 -96 -13 -41 4 -35 -1 9 4 -4 1 -29 -3 -24 -6 28 -5 -36 -4 4 -3 -18 4 -11 -5 43 -3 17 -4 35 2 -1 -2 4 -2 -11 -4 -51 5 -24 -5 9 -3 -23 1 -31 -8 7 -6 16 -2 53 -5 12 -4 51 -2 11 -6 10 -11 12 -2 -53 0 -7 -4 54 -14 16 -1 13 3 -4 -4 5 -2 31 1 7 -5 -2 -7 15 -3 23 0 54 11 -53 -13 94 -7 18 4 2 10 10 -4 2 -4 -3 -1 2 -4 42 8 27 0 -23 -7 -6 -4 19 0 106 13 4 -1 -2 -5 8 -5 -2 -2 -24 -6 84 0 -103 -4 70 -6 34 3 19 -5 44 7 4 -3 -16 -4 43 -4z
+M2460 3067l3 6 -12 -3 -31 14 4 2 -2 1 2 3 -13 -3 -4 5 -6 -3 -22 11 -13 0 2 4 -11 3 8 4 -11 6 6 5 29 -2 -9 2 2 2 -3 3 -8 -4 -6 6 -7 -5 -12 1 1 9 -12 -9 -10 1 2 2 -9 5 7 4 -19 -1 -4 4 2 2 -5 2 5 2 -14 2 2 5 -4 5 3 2 -4 3 16 0 -12 4 9 1 -3 4 21 3 -1 -3 5 -2 19 -1 -16 4 8 3 -2 5 17 9 4 7 9 5 -1 4 -8 1 18 3 -10 5 1 3 13 -1 7 8 -20 8 15 -2 4 2 -1 3 -24 4 31 1 -1 8 -11 0 0 3 15 1 3 7 8 -1 -2 7 -20 1 -18 -4 7 7 17 4 -8 5 -10 -1 -3 3 16 1 -16 4 23 0 -13 4 -18 -1 8 7 -6 3 -21 -5 0 4 -14 2 13 3 -21 3 21 2 -2 1 -60 11 -59 7 -18 6 -32 2 -69 -3 -41 2 21 11 17 4 51 3 -8 6 -16 4 -27 1 -104 -8 -20 2 75 10 8 2 0 2 -8 4 -49 1 -46 -8 -24 -8 11 8 -10 1 10 6 32 7 15 8 7 0 1 -4 7 -1 79 3 3 5 -10 5 -62 2 29 3 36 -1 14 6 12 9 41 1 47 -5 19 6 23 0 61 10 64 3 4 1 -51 0 -18 2 29 2 -40 2 6 1 -1 4 4 2 16 1 87 -3 -44 7 17 9 14 0 -8 7 3 1 39 1 74 -19 36 -6 113 -6 42 1 4 4 -9 6 14 1 43 -5 44 -19 54 -8 31 3 37 -8 81 -4 35 -5 120 -5 3 -2 -131 -5 -5 -2 -2 -7 -54 2 -50 -6 -15 -4 0 -3 15 -11 28 -12 41 -6 62 -16 94 -12 119 -6 -9 -4 26 -17 36 0 22 -9 -33 -1 5 -3 -11 -2 1 -4 17 -7 26 0 6 -2 -6 -5 22 1 34 -8 11 -10 -1 -3 -23 -3 -4 -4 8 -2 22 5 16 -8 -6 -3 2 -1 20 4 12 10 19 -2 2 -7 -5 -5 2 -2 36 -3 7 3 -10 6 0 4 82 2 19 -4 10 9 22 -9 27 -5 110 -10 6 -3 16 2 13 -5 51 11 25 -11 -6 -3 8 0 15 6 40 -1 12 -3 6 5 28 3 7 -5 11 -2 4 2 -3 7 7 5 33 -1 13 -12 13 5 -1 4 14 2 20 -8 15 10 35 2 70 -14 52 -6 8 -8 -9 -11 2 -4 16 -4 15 1 -8 8 16 0 15 12 49 1 22 8 -1 -3 17 -11 3 -10 7 -3 44 -9 11 -5 69 -10 -2 -4 5 -3 16 2 -5 4 8 4 14 -1 3 6 6 -4 0 -6 11 -5 -10 -1 -5 -3 16 -2 26 5 -1 -8 -5 -4 2 -3 31 -9 35 -3 33 2 38 13 -21 1 7 4 -14 7 7 1 30 -5 22 5 10 5 25 -2 44 5 20 -3 93 8 24 -3 1 6 8 8 -9 6 2 10 -15 2 6 6 -2 4 -18 0 -19 8 40 4 -8 12 -16 7 -12 12 -11 19 -8 4 16 3 13 -4 0 -7 9 -5 23 -3 35 -15 9 -16 20 -8 1 -6 10 -5 13 -2 34 2 9 -7 34 -9 14 -8 1 -5 10 -4 85 -12 24 -10 24 1 46 -7 34 0 47 -6 41 4 15 -4 14 3 31 -3 12 2 11 -3 12 4 10 0 31 -6 10 -8 25 -2 136 21 23 -8 0 -4 6 -4 44 -6 51 19 -8 6 -25 3 -2 3 3 2 53 -8 40 2 33 -3 -29 6 5 1 96 -15 17 2 21 -7 16 3 4 5 14 6 18 1 16 -1 10 -12 17 -5 57 -2 15 4 4 4 19 -7 24 6 16 -2 18 4 74 5 15 4 21 -2 3 4 9 -2 5 3 -12 14 23 -4 17 -1 17 7 -1 6 6 2 27 2 50 -2 7 9 5 -2 31 3 12 -2 2 -8 2 -1 32 14 40 6 9 -2 37 6 7 5 1 4 17 7 7 11 16 4 2 -2 -6 -10 13 -3 14 6 21 -2 63 6 12 8 40 9 6 -5 8 9 -13 2 -3 3 -2 6 6 -1 -1 4 -35 -3 28 7 -6 6 -10 3 -13 -3 -25 2 -14 -4 8 5 17 4 -37 4 5 3 -15 3 -4 -10 -7 0 -1 3 5 8 -4 2 12 10 -33 0 -7 -3 -16 8 -4 9 -30 2 26 2 1 3 11 5 -7 6 6 2 1 4 -3 2 2 4 -6 4 13 2 10 7 3 6 15 5 -10 5 13 2 15 -5 5 5 28 4 0 4 -48 -2 -40 6 -20 -7 -3 3 9 7 -22 0 -7 3 3 5 -13 3 7 2 -10 2 14 4 -40 8 42 1 -3 3 7 3 -12 1 9 2 0 6 -5 3 65 17 -51 4 3 2 34 1 35 -4 47 9 10 5 20 0 -19 4 9 2 59 2 17 4 162 14 0 113 -7200 0 0 -113 166 4 84 6 221 7 -20 -6 19 0 -2 -1 -171 -9 -2 0 30 -2 -19 -3 14 -3 -19 -4 -57 0 -27 -7 -102 -13 49 1 68 8 56 -1 23 5 27 -2 18 3 55 1 40 -4 8 -2 -13 -2 45 -3 49 -11 -34 -10 15 -5 -62 -8 10 -3 171 -6 -52 -10 8 -4 38 -2 -3 -2 6 -1 -1 -2 -57 -7 -21 -4 -1 -3 -47 -1 -32 -6 -7 -2 43 -8 -59 -1 -21 -5 -4 -3 5 -6 1 -7 4 -1 17 3 47 -2 27 5 35 1 40 7 31 -7 -12 -2 -1 -5 25 5 12 -2 18 5 9 -1 -4 -4 6 -1 -9 -3 6 -2 -2 -4 -21 -5 -57 -3 27 -5 57 6 -19 -6 8 -4 26 -1 23 -6 24 -1 30 5 -7 -4 41 -8 50 0 8 -6 18 -3 31 3 35 -2 45 3 56 -4 109 1 37 -2 27 -5 63 2 12 -12 22 4 -5 5 8 2 -11 4 -4 7 48 -4 2 -1 -4 -4 0 -6 3 -1 27 3 0 7 -23 9 2 1 95 3 34 -5 36 0 28 1 13 5 46 -2 4 -2 -38 -7 9 -4 -5 -3 -20 0 -9 -10 -23 -4 1 -3 8 -1 34 3 36 -3 -31 -5 -49 -1 -10 -10 6 -2 15 1 2 2 -3 3 84 0 36 6 71 -3 39 3 9 -1 3 -5 30 -6 12 2 -7 6 3 3 20 -1 12 3 20 -3 16 6 56 7 18 -2 3 -2 -1 -8 17 3 -5 -6 3 -3 19 3 14 8 39 -1 2 2 -6 6 35 -4 26 1 21 -5 73 -6 33 -6 16 -15 -12 -11 -5 -17 -14 -14 -1 -7 -5 -4 27 -1 8 -5 -9 -6 5 -2 7 -10 -7 -5 9 -9 -17 0 1 -9 9 -3 3 6 8 1 0 -12 15 -2 0 -6 3 -3 9 -1 -2 -2 15 -1 -3 -4 17 -4 -5 -5 6 -5 14 2 -1 -4 11 -2 1 -4 5 2 12 -3 16 -11 69 -16z
+M7177 383l-3 -5 26 -9 0 11z
+M3960 613l12 0 -32 14 -16 0 14 3 -5 1 2 5 -4 8 2 6 -3 5 1 4 -11 17 -26 1 1 2 -11 4 3 6 -4 3 -25 0 1 -7 -10 -11 7 1 -3 -4 4 0 1 -3 -10 -6 -13 -16 -1 -5 -5 -3 0 -5 -4 0 -2 -13 5 -1 -11 -3 -5 -11 -8 15 -7 1 -6 -3 2 3 -30 16 -28 2 -4 -1 2 -3 -21 -7 0 -8 10 3 5 -3 -5 1 -4 -3 1 -4 9 -5 -25 8 2 -8 19 -5 -9 -1 12 -10 4 0 0 4 9 -7 -17 3 -20 14 1 -9 10 0 -8 -2 -3 -5 10 -5 -11 1 -2 -8 36 -2 5 4 0 -3 11 -2 -5 -2 2 -3 -3 5 -14 -2 -4 3 -22 1 -6 -6 7 -2 -9 -6 37 -1 -33 -4 12 -7 20 -1 -11 1 4 -4 24 1 3 -1 -3 -1 11 -2 -27 1 4 -5 12 -3 11 0 10 5 -9 -6 10 -4 -6 -3 5 -2 11 0 0 3 11 -3 6 4 15 -1 0 -3 12 -4 -3 -2 5 -2 -3 -1 -8 3 3 1 -2 2 -18 5 -10 -4 20 -14 22 -8 -7 1 4 -5 13 -4 7 2 8 -5 -10 3 -5 -2 11 -12 7 -1 -5 -3 25 -4 -19 1 2 -8 15 -3 -6 -2 9 -4 26 -2 -19 -1 10 -6 13 4 2 -3 -9 -2 1 -3 -10 2 0 -3 7 -3 9 0 -6 -2 14 -4 6 7 2 -4 -4 -4 27 -3 -21 -2 32 -12 3 -6 12 3 -5 -4 22 -6 -1 8 6 -8 7 -3 1 7 -5 5 13 -3 -4 -4 1 -4 17 -2 10 3 -3 -4 -9 -4 27 -2 13 7 1 -5 13 -5 7 -4 -3 -3 10 -3 21 4 -11 5 -4 9 29 -16 5 1 -4 4 1 5 19 -8 -6 -3 2 -1 16 -1 5 4 -10 3 7 1 -1 8 13 -12 18 4 6 -1 18 7 -14 5 -29 -1 16 3 2 5 8 1 3 -3 4 3 22 0 9 -2 0 -3 20 5 -2 2 -16 -1 6 3 21 1 -6 8 11 -5 43 2 38 10 14 7 22 6 5 -2 23 9 4 9 4 1 -3 7 -22 11 -29 5 -63 -7 -14 -4 -6 1 -27 -6 -6 -3 2 -2 -21 -1 35 14 -6 2 15 2 12 6 2 4 -8 7 8 8 3 5 -2 4 4 2 48 13 12 -6 -2 -4 -15 -2 -12 -8 -1 -3 5 -1 2 -3 57 11 6 -3 8 -1 -13 -11 0 -5 34 -10 14 -8 21 2 8 3 -2 3 11 2 0 -5 8 -8 -1 -6 -13 -6 9 -15 -1 -5 -17 -8 51 3 16 13 -23 2 -13 7 13 4 7 6 12 2 23 -4 4 -12 20 -2 -2 -4 8 1 57 -14 8 4 6 -3 -7 -2 29 -8 14 0 -14 2 3 1 -4 4 4 4 -14 4 32 1 1 -3 10 -4 35 0 38 -9 6 5 -5 3 0 3 13 2 3 -2 0 -5 12 -1 9 -5 -16 -12 15 -5 66 6 14 6 42 8 15 7 15 3 13 -12 -12 0 -9 -6 -2 -5 -8 -2 -11 -2 -3 3 -2 -4 3 -5 6 -2 -2 -2 3 -11 -12 -1 3 -5 -4 -1 32 -12 23 -25 44 1 24 4 -5 14 -14 11 15 6 2 4 0 10 -5 4 3 26 20 9 -9 6 -2 9 -24 15 -10 1 4 5 -17 4 -6 -2 6 -3 -34 -1 4 4 16 4 41 3 5 -2 2 -4 28 -9 5 -8 14 -7 0 -6 -7 -7 4 -7 10 -2 27 -3 16 11 -2 13 12 5 23 -1 -26 -3 1 -9 7 -1 -7 -13 -33 -7 -24 3 -20 -2 2 -4 -6 -8 15 -16 -25 -17 11 -8 27 -6 1 -8 -5 -5 11 0 5 4 3 6 -10 7 0 3 5 3 -4 4 9 4 65 6 -10 -2 -6 -4 -35 -6 -8 -7 16 -3 14 4 13 -1 -4 -4 -12 0 22 -6 18 0 27 6 18 8 29 0 3 1 -5 4 -14 4 1 9 -4 4 1 4 8 -10 8 0 1 6 -7 8 8 2 -1 -4 14 -5 -12 -11 8 -12 -18 -5 -11 -6 -25 -5 -4 -4 4 -5 -9 -6 4 -6 126 -7 3 2 -25 7 18 7 -16 -6 33 -8 -20 -9 -11 -1 8 -3 17 2 -29 -6 8 -3 13 2 12 -6 -10 -1 1 -2 13 0 51 -9 79 -7 -26 -1 8 -2 47 -1 10 1 -9 4 19 -2 -2 2 43 -7 22 4 -6 5 2 0 6 -3 0 -4 -21 -7 56 1 -13 -2 3 -3 -4 -4 34 -12 28 -5 41 7 -37 6 65 3 -21 9 26 0 10 -5 58 1 20 4 -3 2 13 0 4 5 -3 2 12 -4 6 7 6 0 -6 7 -22 -6 10 6 16 2 -17 9 -61 14 -1 3 -32 9 -19 2 -11 5 -10 1 -21 10 27 -7 25 0 62 -12 -24 -1 12 -4 26 -1 -6 2 18 5 13 -1 3 -2 -2 -2 4 1 7 5 -5 4 7 2 -1 6 -6 4 3 4 7 0 -9 -3 7 -5 0 -4 7 -2 -8 -3 11 -2 26 -2 62 2 10 2 -10 1 0 4 26 5 56 2 4 0 -4 -2 12 1 9 -5 -6 -5 2 -4 23 -2 21 6 13 -2 1 3 5 1 10 -4 14 1 27 8 -10 4 13 4 -17 3 18 2 2 3 -2 4 -31 -6 23 13 6 -3 5 3 -12 2 18 11 16 4 4 -1 5 4 11 -3 22 -21 21 10 20 1 28 -4 37 9 -2 -2 9 -2 -8 -1 7 -4 35 2 -6 -4 0 -4 -7 -1 17 -5 -20 1 -1 -4 9 -3 30 -2 -9 -5 3 -1 109 9 -42 4 6 2 48 -3 -15 7 -2 0 5 -4 -10 -2 0 6 -14 0 -1 4 4 1 17 -2 24 -11 45 4 10 5 -22 4 35 5 -11 4 17 -3 13 2 10 6 -7 0 15 3 68 -5 56 3 24 9 2 4 -5 9 2 1 21 4 3 10 6 4 -10 7 14 -7 0 -10 12 -4 21 -2 72 4 21 -5 6 3 3 7 20 3 6 6 19 -1 9 -6 -8 -9 -9 -1 7 -4 0 -5 56 6 3 -3 49 1 59 10 23 8 0 79 -30 9 -15 -2 -17 -8 -11 1 17 4 -23 -2 -30 5 30 -4 6 4 -4 2 25 -3 1 6 5 3 7 2 4 -3 9 10 1 4 -6 2 6 3 1 -3 11 7 1 2 -3 2 6 5 -9 9 -36 -6 1 -4 -7 0 -1 3 4 2 -53 15 -18 2 -9 6 -6 -1 1 3 -10 5 -36 12 -5 10 -22 -13 -40 4 -20 11 -2 -3 4 -10 -25 8 -3 5 -8 -4 -9 3 -7 -3 -8 5 -2 10 -22 17 -4 7 9 8 5 -5 12 3 -10 11 1 9 9 2 2 9 -10 4 -4 -4 8 -5 -8 0 -3 2 1 3 -9 3 -8 12 8 15 -10 5 -17 -1 -14 7 -4 8 4 13 -9 -2 -17 7 -6 -3 3 4 -2 9 -8 12 -27 17 -5 -9 -3 -22 -5 -7 -11 -47 9 -30 17 -12 3 -3 -3 -7 12 0 4 -4 13 0 75 -49 33 -9 -3 -3 9 -6 -4 -2 8 -17 8 -3 12 2 4 -3 -20 -4 -21 3 -7 13 5 4 -3 3 -5 -3 -9 1 -33 18 -12 2 5 -8 -12 2 10 -19 -15 4 -7 -5 -42 5 -56 37 -3 6 16 2 4 2 0 3 -23 2 -13 -2 -11 5 -10 -2 -19 3 -5 -4 23 -2 -18 -7 -17 1 3 -1 -20 -4 -12 2 3 3 -8 -1 -1 4 4 0 -4 2 -10 -3 -15 3 -19 -4 -10 6 -10 -5 -59 3 -36 19 -7 10 -36 17 -19 16 -49 24 0 4 12 3 19 0 -2 16 9 0 2 -5 -2 -3 10 -2 -6 4 10 3 -12 8 14 -1 12 -7 0 3 -6 6 4 -1 4 -4 1 -11 22 1 18 13 13 6 -3 6 -7 -2 8 5 -2 8 7 5 -11 12 -9 16 2 14 -3 4 -1 19 -6 11 -30 27 -5 10 -13 15 -37 29 -7 10 -30 18 -17 5 -17 -4 0 -8 -7 4 1 -4 -4 1 -13 12 -9 0 3 3 -2 3 -10 3 -10 10 -1 17 -24 14 -19 7 -3 12 19 10 21 33 0 20 3 2 -7 15 -14 2 -1 5 -8 -3 -7 1 0 5 -6 -2 2 3 -4 4 -3 -2 2 -4 -14 9 -6 -7 7 -3 -4 0 -2 -7 6 -8 -2 -2 5 -4 -4 -6 -1 -11 -7 -1 7 -5 7 4 3 -3 -5 -5 -2 -12 -6 -2 -5 3 -7 -5 -8 6 -7 -5 4 -3 -10 -1 7 -8 10 -3 -8 -2 5 -10 -1 -5 -11 -4 -3 3 -6 -8 -5 3 -9 -1 -16 6 -23 12 -1 3 -10 2 -1 -3 12 -4 2 -6 -10 0 -1 -3 5 -2 0 -4 6 -2 9 -11 -8 -9 -2 2 -12 -1 -13 13 -22 10 -8 11 -24 1 -5 9 2 6 7 4 19 3 3 7 -3 7 7 4 9 0 10 -11 10 -3 18 8 20 1 -4 7 1 2 -3 2 -8 -2 -23 6 2 4 -4 1 -1 5 -5 2 -1 -4 -3 1 -2 2 4 2 -17 14 -6 9 22 12 12 25 0 7 10 4 10 13 0 2 -3 0 -24 -8 -9 3 13 -1 19 14 5 8 -10 2 -12 9 -7 -1 -5 3 6 -1 3 3 12 -3 17 9 -12 7 8 -3 1 3 -1 7 -4 -2 -5 2 5 4 -3 0 2 2 -3 4 2 7 -9 -1 -4 6 -4 1 2 2 -5 10 -10 15 -4 1 -2 -5 -4 1 6 9 -9 6 -6 -1 4 3 5 -1 0 12 -8 -1 2 4 -6 1 -2 5 -5 2 0 5 -11 -1 -5 4 4 4 -12 8 -2 5 -1 -2 -8 1 -9 14 -16 2 -3 3 -6 -2 -7 4 -4 -3 -2 4 -6 0 0 5 -7 -2 2 -2 -10 -12 -3 4 4 6 0 8 -8 2 -1 -2 -3 6 -7 2 -5 -4 -1 5 -7 -2 -7 6 -12 1 -9 6 -3 -3 -5 8 7 9 -3 4 -8 0 -6 -12 6 -12 -9 -4 1 3 -9 2 0 -3 -7 -1 -3 -5 -2 0 0 5 -14 3 -13 11 -9 -1 1 5 -5 9 -10 7 -8 20 6 9 12 11 0 5 -3 -1 30 29 4 -1 15 19 10 31 3 25 -2 -3 -3 2 1 14 -5 12 -35 19 -5 -5 -1 5 -7 -1 3 3 -6 0 7 4 -4 5 -9 -7 8 11 -3 2 -11 -9 6 12 -13 6 -8 9 -7 1 3 -3 -1 -17 5 -6 -1 -3 -8 -2 -8 -8 -8 -2 -5 2 2 -7 -3 -5 -4 5 -4 0 0 -11 -11 -15 -1 2 -17 -12 -16 1 1 -16 -7 -2 -12 4 0 24 -17 37 2 21 12 -1 3 14 6 7 5 20 -6 -10 -2 3 5 8 12 7 10 0 34 32 5 12 0 34 10 14 7 15 -2 3 -4 -5 0 3 -10 2 -3 -4 -41 -27 0 -7 -12 -14 -7 -41 -5 -9 -8 -9 -2 -9 -5 0 -13 -18 -8 0 -1 -10 9 -29 -3 3 -2 -13 9 -20 -5 -1 -1 -28 -8 -17 -2 6 -4 -19 2 0 -4 -4 -4 -23 3 -11 -7 1 -4 -12 -7 -6 1 7 -3 7 -6 4 -5 -5 2 6 -11 6 -7 9 -1 -8 -3 5 -5 1 -1 -8 -5 6 1 -12 -5 8 -5 2 8 -31 -11 -35 -2 8 -9 -9 6 2 4 -4 -8 -7 2 -2 -9 -3 -2 4 -3 -4 1 -7 -4 4 1 -3 -3 -4 -1 5 -8 -10 -5 -7 -4 -24 -7 -11 -11 6 -6 -9 -1 -11 -1 4 -6 -1 7 4 -3 10 3 8 -7 10 -4 -1 3 -5 -6 1 2 -7 -4 9 -5 5 -1 -11 0 8 -3 4 -5 -3 -1 -5 -2 3 2 6 -4 -2 -2 3 -2 -10 -1 9 -6 -2 -4 2 2 -10 -5 -4 4 5 -4 5 -17 7 -5 5 3 11 -5 8 -7 6 -3 -1 -1 3 -12 4 -2 -4 -5 3 -1 3 5 -1 -14 10 -13 17 -35 24 -2 11 -10 4 -9 0 -6 12 -7 -3 -7 4 -5 13 5 31 -3 -4 -2 2 6 5 -13 41 3 2 0 18 -11 1 -7 14 1 4 8 3 -8 -1 -12 3 -4 4 -3 10 -11 6 -9 -4 -10 -12 -5 -11 -1 -10 4 8 -2 -7 -13 -29 -15 -24 -11 -39 -9 -11 -2 -12 -3 -1 -7 -15 -9 -44 2 -7 -1 -3 -2 3 -1 -2 0 -4 4 0 -4 -1 -3 -10 5 -16 -6 -14 3 -2 -3 0 10 -6 -11 1 3 -5 -4 -1 1 -3 5 -2 -12 0 1 3 -4 6 4 5 -5 8 -20 8 -10 -2 -31 -29 2 -3 5 3 18 -5 6 -11 -17 7 -17 -6 -8 -10 8 -6 -11 5 -2 -5 -1 2 -11 -3 -5 -5 -3 -12 -9 -2 0 -8 -5 -7 -6 2 6 1 -33 3 -3 2 -12 -4 -10 1 -1 3 -42 2 -18 -7 -2 3 -27 -2 -25 -5 -9 -3 -6 -20 -6 -7 -13 0 -29 13 -19 -5 -20 -11 -4 -6 -18 -5 -6 -6 -8 -18 -4 -2 -1 -5 -12 -16 -10 3 -11 -6 4 -2 -4 -1 -3 9 -17 1 3 9 -4 -1 -5 4 7 1 15 33 27 21 -3 -1 4 8 -1 4 -2 0 1 3 14 23 -1 -12 5 -12 5 -3 6 5 1 17 -7 9 3 1 -2 4 6 0 5 7 5 1 11 -4 30 0 45 -44 -1 27 6 11 11 11 31 8 14 17 7 3 0 4 -9 16 -9 8 -9 14 -5 0 -1 -4 -6 7 -3 11 2 14 -19 5 -9 15 -18 3 -9 16 -20 1 -29 11 -7 6 -1 10 -18 8 -39 12 -14 12 -13 0 -24 12 -23 2 -12 11 -22 4 -9 -2 -5 -11 1 -9 -4 -6 -3 -19 -6 -6 3 -2 0 -22 -10 -20 -13 -11 -18 -35 -20 -13 -9 -11 -6 -19 1 -14 -12 -22 -11 -10 -7 -2 -7 -10 -1 -10 -39 -55 -12 0 7 -30 -4 6 -11 30 -19 -16 -14 -28 -2 0 -2 6 5 7 1 7 18 21 8 25 25 43 12 11 -5 1 -1 2 4 17 23 19 2 8 6 10 -2 2 1 18 5 26 22 15 19 50 6 9 1 -7 7 9 20 8 9 12 12 8 3 8 8 7 6 1 5 9 0 6 -16 11 12 -1 23 22 13 0 17 -8 15 2 17 -8 33 -2 21 -6 14 -9 9 3 -4 28 3 -2 4 3 -9 1 -3 18 -19 30 -16 36 -21 33 -39 40 -47 33 -34 36 -12 18 -8 2 -4 9 -10 5 -16 37 -5 3 -9 28 1 6 14 13 -5 10 3 10 -3 9 7 15 2 16 13 7 4 6 -4 14 4 26 -3 7 2 0 2 31 3 -2 1 7 -6 13 -15 17 1 3 -15 10 -32 12 -11 9 -11 15 -3 -1 0 3 -8 3 -18 16 -6 -2 1 15 6 7 5 17 1 15 3 -6 2 4 -2 37 -9 10 -33 12 -11 8 -4 7 5 5 2 -3 -1 15 -10 33 -21 18 -28 38 -42 35 -25 13 -16 1 -5 6 -11 -2 -8 4 -18 -3 -23 0 -15 7 -25 2 -11 7 -14 -4 1 -2 -5 -3 -5 0 -2 -5 -5 0 -1 5 -2 -3 2 -10 -12 -17 10 -7 -3 -15 -17 -26 -12 -29 -28 -32 -4 -18 -4 -4 -2 -25 -7 -17 -1 -35 -20 -31 -20 -39 -13 -19 -1 -43 5 -7 11 -41 9 -13 8 -6 6 -8 3 -21 -17 -40 7 -7 1 -7 -12 -28 -10 -17 15 -5 -12 3 -4 -4 -1 -10 -8 -15 -42 -42 7 2 -9 -4 -6 -9 4 0 -5 -1 -4 -11 5 7 4 -2 -4 -1 1 -4 -6 0 -7 -14 5 2 7 -7 1 -14 9 6 4 -3 -9 -2 -5 -5 4 -2 2 1 0 -9 -4 -2 8 -16 3 -23 -6 -9 2 -1 -4 -4 4 -1 -1 -4 -4 0 -1 3 -9 -4 -2 -9 -5 -2 -2 2 0 -4 -6 -3 1 7 -13 0 -2 -2 -5 2 -4 -3 1 4 -5 2 -3 -6 2 7 -4 0 -1 -3 -1 3 -6 1 0 -3 -3 3 -12 -11 -3 -10 4 -2 -3 1 -4 -3 5 -1 -7 -1 -13 -14 -20 -2 5 -3 -7 4 -41 5 -7 7 -14 1 -45 20 -25 -7 5 -1 -4 -4 -3 4 -15 -3 -10 1 11 0 -25 1 -1 1 6 0 -17 3 -33 13 -14 -5 -18 -9 -23 -21 -10 -4 -19 -16 -15 -6 0 -7 -7 -1 -2 -7 -6 -6 7 -4 -6 1 0 -5 3 -1 -4 -2 -4 -8 -5 -3 0 -8 -15 -6 -3 -10 -2 1 -4 -5 -2 3 -1 -7 -3 2 -4 -3 -1 -6 8 -2 -7 0 -2 -4 8 -3 -17 3 1 -3 -9 -2 2 -4 -4 1 -7 -5 7 -3 -6 -1 0 -16 7 4 19 -4 -20 2 -6 -11 3 -3 -4 1 -7 -13 -8 -2 8 -3 12 -17 2 -17 7 -19 0 -19 -2 -10 -6 -7 4 -3 -3 1 5 -16 -14 -17 -4 5 3 -21 12 -14 11 -24 -4 3 2 -4 20 -17 9 -29 17 -12 13 -23 28 -8 27 -22 11 -14 0 -7 -5 -5 2 -14 9 -14 2 -9 15 -14 32 -14 11 -17 9 -20 12 -2 1 6 12 8 25 0 9 -4 2 5 19 1 20 -11 9 -4 8 0 7 -6 19 -7 27 -2 24 -6 19 0 11 5 24 -9 9 4 10 -3 9 4 18 -3 18 -7 3 1 0 3 1 -2 6 1 4 9 11 -6 4 4 -13 12 2 7 8 5 2 8 -8 11 -13 10 5 9 8 1 0 4 5 -3 5 8 22 8 20 -1 38 10 10 19 43 10 22 13 13 -2 8 -8 3 -8 -4 -12 3 -8 10 -8 21 -7 11 1 18 6 0 5 4 3 32 4 7 9 13 -1 17 3 46 12 23 -8 4 -4 10 -2 -7 3 9 -1 2 -3 8 3 8 -2 5 4 -5 -3 -3 4 7 4 3 -4 7 5 26 -3 12 -8 23 -53 7 -6 -2 -17 -3 -3 4 -9 -3 -6 8 -10 -3 -2 -13 6 -14 -4 -20 12 -18 3 -31 -15 -12 -1 -4 12 -15 2 -10 -3 -5 -8 -13 -2 -4 3 0 -2 -11 1 14 -7 -20 1 1 -3 5 0 -10 -10 3 -2 1 -5 -19 -6 3 -7 4 6 10 -2 -5 -1 -3 -4 5 -4 -4 -1 -2 -7 4 -5 -16 2 2 -11 11 -8 20 1 2 -3 2 3 21 -1 -4 -3 21 -4 -15 -4 1 -5 42 2 21 -13 22 -5 27 1 5 -2 6 6 15 1 7 9 8 -2 32 9 21 -4 16 3 23 -9 7 -11 -7 -16 -31 -14 -23 -17 -41 -17 6 -3 -5 -1 3 -2 7 4 9 -3 -1 -3 7 -9 11 -2 -15 -11 15 0 -1 -3 16 -5 -1 -4 -33 4 -15 7 -19 2 -17 10 6 -4 -1 -3 -8 5 3 10 9 8 23 -2 -4 7 -19 -1 -7 6 -13 2 -11 6 -9 -3 2 -11 -21 -6 23 -11 -1 -3 -22 0 -13 -4 3 -3 -9 -2 16 2 5 -3 -11 -1 -6 -11 2 11 -6 0 0 -3 -15 5 -12 14 -11 3 2 7 -4 10 -10 2 1 -5 -3 1 -1 8 -5 5 -2 16 -8 2 -4 4 -1 9 -8 6 10 8 4 10 17 6 -2 5 -29 1 -26 17 1 -4 11 -7 -14 1 -5 -5 -15 -3 -6 3 -6 -2 -8 5 -7 -1 2 7 10 5 -12 -4 4 8 -10 -6 4 7 -15 -10 0 -4 -5 2 -1 9 15 18 -4 1 0 -3 -5 -1 3 5 -10 4 14 4 15 10 0 9 -10 -7 -9 3 9 9 -7 2 -8 -4 8 22 -9 -7 -5 6 -7 -11 -4 6 -6 -7 2 -6 -12 -10 6 -6 8 -3 22 8 5 -5 -15 -5 -19 3 -2 -4 -3 3 -9 -10 7 -1 0 -3 -6 1 -10 -7 -9 -14 -9 -5 -1 -7 5 -23 -19 -13 -32 -11 13 3 -16 -11 -18 -2 -16 -13 -2 -2 7 0 -9 -7 -3 -10 -6 -4 -5 -1 -9 10 -7 -13 6 -3 -3 -2 -9 0 -19 6 0 4 5 6 -5 5 3 10 23 13 9 17 11 9 12 6 20 1 -5 8 41 17 10 9 -2 8 -5 -3 -5 -7 -18 -3 -9 14 12 7 1 8 -11 4 -1 8 -10 9 -8 -2 5 -11 6 -3 0 -4 -10 -21 -15 -5 -4 -8 -8 1 2 -3 -8 -1 -6 -9 -13 0 -29 -21 -10 -2 0 -3 -13 -8 -6 -20 -29 -9 -15 10 -15 4 -14 10 -9 3 -21 -8 -7 2 -13 -5 -16 8 -4 7 5 11 -3 3 2 4 -23 13 -21 5 -7 5 4 2 -6 2 -19 22 3 9 8 6 -14 9 -6 11 2 2 -19 5 -9 12 -45 2 -16 6 -10 7 -8 -3 -7 -9 4 -5 -4 1 -9 -9 -20 6 -15 -2 -8 1 4 -8 -2 -20 5 1 -11 -1 -1 -4 9 -9 -7 7 -7 -1 3 -11 10 -15 3 -13 -1 -19 -3 -1 2 -4 -2 -3 4 -3 -2 -1 0 -7 -5 1 2 -4 -6 -4 1 -3 30 -12 13 4 24 -2 27 5 18 -2 32 3 10 -4 5 -20 3 -3 -3 1 3 -18 11 11 -5 -9 -8 -5 3 -1 -2 -11 -13 -4 -6 -7 2 -4 -3 -3 8 0 -15 -2 1 -3 -7 -4 -30 -3 -8 -5 7 -2 -5 -3 7 0 -9 -1 0 -4 29 -6 11 6 26 -2 -3 -3 -1 -8 -5 -10 12 0 2 6 20 2 11 -3 -5 -1 1 -4 24 -8 4 -3 0 -10 3 -4 34 -9 16 0 -16 -3 16 2 -5 -3 4 0 -5 -4 2 -3 9 -7 5 -13 16 -6 25 -4 8 3 -3 -2 3 -5 9 -1 7 0 4 5 3 -3 3 4 2 -10 12 1 12 6 -16 -8 -2 -6 -5 -1 6 -5 -5 -5 -2 -12 -9 -4 0 -20 10 2 5 -5 6 1 1 -6 -3 -1 -7 6 -10 0 7 -7 17 -1 10 -9 13 -3 -3 4 1 6 -4 5 0 8 13 3 -4 4 -9 1 -2 7 -6 0 2 2 -8 5 1 5 -4 4 11 8 -3 4 23 1 -3 8 11 1 24 -10 9 1 8 5 5 0 5 7 13 3 -1 -3 -12 -2 -2 -5 11 5 74 -19 13 3 -6 -1 8 8 11 -1 9 -5 2 -5 15 -4 8 -10 -1 5 -9 7 12 1 -3 -34 14 -18 16 -3 15 12 7 3 15 -6 -2 -11 5 -11 -16 0 -5 -6 4 -3 -5 -2 1 -6 18 -5 21 -1 1 -3 48 5 3 -3 0 -5 6 2 16 -6 20 1 -9 -5 -13 0 -8 -4 -3 -3 3 -1 -3 -2 -39 6 0 -4 -3 4 -9 -1 2 2 -6 2 -55 9 4 -4 -6 -4 -9 3 3 -7 -23 -4 -2 -7 5 -13 -7 -8 2 -6 -5 -6 7 -9 4 0 -2 -3 15 -2 -1 -3 6 -4 21 -8 19 -15 15 -1 1 -3 -2 -3 2 -7 -14 -3 0 -4 -31 2 -14 -2 -3 5 -14 4 1 3 -4 -1 3 3 -8 7 7 7 -15 12 -43 13 -6 4 4 0 -1 2 -11 1 3 5 -13 3 5 4 -6 8 2 3 -5 0 -1 2 2 18 8 3 6 -1 21 15z
+M4614 861l-27 9 -2 4 -11 4 1 4 -5 -1 -17 7 -4 -2 2 3 -4 7 -5 8 -7 3 -1 4 12 7 3 11 4 -7 -4 17 6 7 34 38 15 6 3 4 -16 2 -4 17 -4 6 -4 -1 -2 14 5 15 21 5 16 12 16 4 40 -7 3 0 -4 2 5 1 -2 -43 -3 -5 -11 -1 2 -7 7 1 -2 -7 -10 -2 1 5 -6 -13 4 -13 4 5 9 0 5 3 11 -1 -2 -3 8 0 0 -4 -12 -9 -7 -13 -16 3 -3 6 1 10 -8 -14 3 -17 -14 -2 -6 -6 -6 0 0 -7 -9 -14 -12 -4 3 -4 23 1 -11 -7 8 -9 36 0 -9 -4 8 -13 0 -9 -5 -6 -8 -1 -7 3 -19 -5z
+</script>
+</body>
+</html>
