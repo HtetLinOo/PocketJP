@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PocketJP · Japan and Myanmar · 2027</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { CatmullRomCurve3, Vector3 } from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, lerp, smoothstep, createRng, Easing } from "/core/runtime/motion.js";
+// Adapted from doorlessai/explainer-video's MIT metro-line-growth demo.
+// The luminous route and its two stops connect the bridges, not railway data.
+const W=1080,H=1920, gold='#ffdb8b', ivory='#fff5df';
+const stage=new ExplainerStage({id:'wishes-2027',duration:36,title:document.title,fps:30,aspect:'9:16',bg:'#061631'});
+const c=stage.ctx;
+const pictures={};
+const face=new FontFace('Wish','url(./NotoSerifMyanmar-Bold.ttf)',{weight:'700'});
+await Promise.all([
+  face.load().then(font=>document.fonts.add(font)),
+  ...['tower','fuji','shwedagon','bagan','rainbow','ubein'].map(async id=>{
+    const art=new Image();
+    art.src=new URL('../../../../images/wishes-2027/'+id+'.webp',document.baseURI).href;
+    await art.decode();
+    pictures[id]=art;
+  })
+]);
+await document.fonts.ready;
+const rng=createRng(2027);
+const s=smoothstep;
+const fade=(t,start,end,d=.45)=>s(start,start+d,t)*(1-s(end-d,end,t));
+const layer=(alpha,paint)=>{
+  if(alpha<=0)return;
+  c.save(); c.globalAlpha*=clamp(alpha); paint(); c.restore();
+};
+function gradient(stops,y=0,to=H){
+  const g=c.createLinearGradient(0,y,0,to);
+  for(const [pos,col] of stops)g.addColorStop(pos,col);
+  return g;
+}
+function tint(stops){
+  c.fillStyle=gradient(stops);
+  c.fillRect(0,0,W,H);
+}
+const night=gradient([[0,'#04102c'],[.42,'#132d54'],[.82,'#382c49'],[1,'#17132c']]);
+function gleam(x,y,r,color,amount=1){
+  layer(amount,()=>{
+    const g=c.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,color);g.addColorStop(.22,color+'70');g.addColorStop(1,color+'00');
+    c.fillStyle=g;c.fillRect(x-r,y-r,2*r,2*r);
+  });
+}
+
+function pointOn(path, d) {
+  let lo = 0, hi = path.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo], b = path[hi], u = clamp((d - a.d) / (b.d - a.d));
+  return { x: lerp(a.x,b.x,u), y: lerp(a.y,b.y,u), index: lo };
+}
+
+function measure([color, start, end, ...points]) {
+  const curve = new CatmullRomCurve3(points.map(([x,y]) => new Vector3(x,y,0)), false, "centripetal");
+  const path=[];
+  let d=0;
+  for(const {x,y} of curve.getSpacedPoints(360)){
+    const prev=path.at(-1);
+    if(prev)d+=Math.hypot(x-prev.x,y-prev.y);
+    path.push({x,y,d});
+  }
+  return {color,start,end,path,d};
+}
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+
+function ring(c,x,y,r,color,age,duration) {
+  if (age < 0 || age >= duration) return;
+  const u = age/duration;
+  c.save();
+  c.globalAlpha *= 0.74*(1-u)**2;
+  disc(c,x,y,r*(1.1+2.8*Easing.easeOutQuad(u)),null,color,r*0.35*(1-0.65*u));
+  c.restore();
+}
+const wish=measure([gold,.14,2.78,[188,931],[314,786],[484,759],[577,790],[631,758],[578,721],[474,800],[684,878],[879,896]]);
+function thread(t){
+  const {path,color,d,start,end}=wish;
+  const p=s(start,end,t),tip=pointOn(path,p*d);
+  layer(1-s(2.95,3.82,t),()=>{
+    c.lineCap='round';
+    for(let i=0;i<=tip.index;i++){
+      const a=path[i],b=i===tip.index?tip:path[i+1];
+      c.strokeStyle=color;c.lineWidth=2.7;
+      layer(.18+.82*s((p-.18)*d,p*d+1,a.d),()=>{
+        c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();
+      });
+    }
+    for(const [a,age] of [[path[0],t],[path.at(-1),t-end]]){
+      if(age<0)continue;
+      disc(c,a.x,a.y,7,ivory,gold,3);ring(c,a.x,a.y,23,gold,age,1.2);
+    }
+    gleam(tip.x,tip.y,53,gold);
+    star(tip.x,tip.y,23,ivory);
+  });
+}
+function star(x,y,r,color){
+  c.beginPath();c.moveTo(x,y-r);
+  for(const [u,v] of [[.7,0],[0,1],[-.7,0],[0,-1]])c.quadraticCurveTo(x,y,x+u*r,y+v*r);
+  c.fillStyle=color;c.fill();
+}
+
+// Preserve the painted architecture. Motion comes from a gentle camera,
+// separate travelling light, reflections, particles and ballistic sparks.
+const water=Array.from({length:140},()=>[rng(),rng(),rng()*TAU,rng()]);
+function plate(id,t,x=0,width=W){
+  const pic=pictures[id], waterLine={rainbow:1160,ubein:1100,fuji:1260}[id];
+  const scale=Math.max(width/pic.width,H/pic.height)*(1.045+.027*Math.sin(.32*t));
+  const w=pic.width*scale,h=pic.height*scale;
+  const shift=id==='ubein'?-0.12:0;
+  c.save();
+  c.beginPath();c.rect(x,0,width,H);c.clip();
+  c.drawImage(pic,x+(width-w)*(.5+shift+.014*Math.sin(.35*t)),(H-h)*.5,w,h);
+  if(waterLine){
+    c.globalCompositeOperation='screen';
+    for(const [u,v,phase,size] of water){
+      const k=Math.sin(phase+t*(1.5+size));
+      const y=waterLine+v*(id==='fuji'?270:450)+3*k;
+      layer((.14+.13*k)*(1-v),()=>{
+        c.fillStyle=ivory;
+        c.fillRect(x+width*u+k*11,y,6+size*36,1+2*size);
+      });
+    }
+  }
+  c.restore();
+}
+function bridges(t){
+  // Expand one picture at a time while keeping the split continuous.
+  const left=540*(1-s(24.5,25.9,t))+1080*s(28.6,30.2,t)-540*s(32.2,33.8,t);
+  if(left>=.1)plate('rainbow',t,0,Math.ceil(left));
+  if(left<W-.1)plate('ubein',t,Math.floor(left),W-Math.floor(left));
+  layer(.66*s(0,100,left)*s(0,100,W-left),()=>{
+    c.fillStyle=gradient([[0,'#ffd28000'],[.3,'#ffd599'],[.7,'#ffd599'],[1,'#ffd28000']]);
+    c.fillRect(left-1.5,0,3,H);
+  });
+}
+function landscape(id,t){
+  if(id==='night'){c.fillStyle=night;c.fillRect(0,0,W,H)}
+  else if(id==='bridges')bridges(t);
+  else plate(id,t);
+}
+// Always lay down a complete opaque shot first, then blend exactly one
+// incoming shot. The dark sky separates the pagoda from the Tokyo skyline.
+const timeline=[
+  [0,'bridges'],[3.4,'tower'],[6.8,'fuji'],[10.15,'bagan'],
+  [13.42,'shwedagon'],[16.9,'night'],[20.9,'bridges']
+];
+function background(t){
+  const i=timeline.findLastIndex(([time])=>time<=t),[start,id]=timeline[i];
+  const mix=s(start,start+.95,t);
+  if(i===0||mix===1)landscape(id,t);
+  else {
+    landscape(timeline[i-1][1],t);
+    layer(mix,()=>landscape(id,t));
+  }
+  tint([[0,'#030b25aa'],[.27,'#030b250a'],[.49,'#00051603'],[.63,'#0209205a'],[.75,'#050d27dc'],[1,'#02091bf0']]);
+  layer(.54*s(20.5,21.7,t),()=>tint([[0,'#020721'],[.42,'#040925c5'],[.63,'#08182b00']]));
+}
+const dust=Array.from({length:128},()=>[rng()*W,rng()*H,rng(),rng()*TAU]);
+function sky(t){
+  for(const [x,y,f,q] of dust){
+    const yy=(y+H-t*(4+13*f))%H,xx=x+Math.sin(q+t*.6)*13;
+    const k=.56+.4*Math.sin(q+t*(.7+f));
+    layer(k*(yy<650?.85:.48)*s(0,135,yy)*s(0,110,H-yy),()=>{
+      if(f>.91)star(xx,yy,5+6*k,gold);
+      else disc(c,xx,yy,1.1+1.8*f,ivory);
+    });
+  }
+}
+
+// Fixed particle seeds and closed-form drag make each request independent
+// of the preceding frame, including when Remotion seeks out of order.
+const shells=[
+  [21.22,242,457,212,gold],[21.71,818,371,220,'#ffad9a'],
+  [22.68,505,259,192,ivory],[23.34,863,539,145,gold],
+  [24.78,275,389,186,'#bfeaff'],[25.47,755,484,230,gold],
+  [26.08,531,255,143,'#ffad94'],[27.67,212,546,177,gold],
+  [28.83,795,395,184,'#afe8ff'],[29.8,376,283,206,ivory],
+  [30.94,835,540,166,gold],[31.04,183,442,157,'#ffaf98'],
+  [32.63,555,316,233,gold],[33.47,824,368,171,ivory],
+  [33.83,194,472,169,'#ffc690']
+].map(([when,x,y,r,hue])=>({
+  when,x,y,r,hue,
+  sparks:Array.from({length:102},(_,i)=>{
+    const a=TAU*(i+rng()*.6)/102;
+    const speed=r*(i%4===0?.45:.83+.23*rng());
+    return {vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:1.44+.94*rng(),phase:TAU*rng()};
+  })
+}));
+function fireworks(t){
+  c.save();c.globalCompositeOperation='screen';c.lineCap='round';
+  for(const {when,x,y,r,hue,sparks} of shells){
+    const a=t-when;
+    if(a<-.85||a>2.4)continue;
+    if(a<0){
+      const h=y+(840-y)*(-a/.85)**1.55;
+      layer(s(-.85,-.59,a),()=>{
+        gleam(x,h,24,hue);
+        const tail=gradient([[0,ivory],[1,hue+'00']],h,h+105);
+        c.fillStyle=tail;c.fillRect(x-1.8,h,3.6,105);
+      });
+      continue;
+    }
+    gleam(x,y,r*.95,hue,.32*(1-s(0,.86,a)));
+    gleam(x,y,r*.23,ivory,.74*(1-s(.05,.43,a)));
+    layer(.32*(1-s(.15,1.85,a)),()=>{
+      for(let i=0;i<18;i++){
+        const len=(1-i/21)*r*(.3+.13*Math.sin(i*14+t*6));
+        c.fillStyle=hue;c.fillRect(x-len*.5+9*Math.sin(3*i+t*3),1185+i*10,len,2.7);
+      }
+    });
+    for(const {vx,vy,life,phase} of sparks){
+      if(a>=life)continue;
+      const at=u=>{
+        const travel=1-Math.exp(-2.23*u);
+        return [x+vx*travel+6*u*u,y+vy*travel+32*u*u];
+      };
+      const p=at(a),q=at(Math.max(0,a-.13)),k=(1-s(.52,life,a))*(.84+.16*Math.cos(8*a+phase));
+      layer(k,()=>{
+        c.strokeStyle=hue;c.lineWidth=2.6;c.beginPath();c.moveTo(...q);c.lineTo(...p);c.stroke();
+        disc(c,...p,2.9,ivory);
+        if(phase<1.5)gleam(...p,10,hue,.53);
+      });
+    }
+  }
+  c.restore();
+}
+
+function textLine(str,y,px,kind='mm',color=ivory,max=855){
+  c.save();
+  c.textAlign='center';c.textBaseline='middle';
+  c.shadowColor='#010616dc';c.shadowBlur=15;c.shadowOffsetY=4;
+  c.fillStyle=color;
+  const family=kind==='mm'?'Wish':kind==='label'?'Arial, sans-serif':'Georgia, "Times New Roman", serif';
+  c.font='700 '+px+'px '+family;
+  if(kind==='label')c.letterSpacing='6px';
+  const width=c.measureText(str).width;
+  c.translate(540,y);const scale=Math.min(1,max/Math.max(1,width));
+  c.scale(scale,scale);c.fillText(str,0,0);c.restore();
+}
+function year(str,y,px){
+  const g=gradient([[0,'#ffefbc'],[.39,'#fff9dc'],[.64,'#f5be64'],[1,'#ffdf9a']],-px/2,px/2);
+  textLine(str,y,px,'serif',g,830);
+}
+function verses(t,start,end,lines,y,px,accent=false){
+  const k=fade(t,start,end,.48);
+  layer(k,()=>{
+    c.translate(0,19*(1-s(start,start+.64,t)));
+    for(let i=0;i<lines.length;i++)
+      textLine(lines[i],y+(i-(lines.length-1)/2)*px*1.72,px,'mm',accent&&i===lines.length-1?gold:ivory);
+  });
+}
+function clock(t){
+  const alpha=fade(t,17,21.31,.39);
+  layer(alpha,()=>{
+    c.save();c.translate(540,908);
+    const p=clamp((t-18.1)/3);
+    const r=335+16*s(17,18,t)+38*s(20.68,21.31,t);
+    gleam(0,0,470,'#fdb65b',.15);
+    disc(c,0,0,r,'#06122e60','#ffdb8b80',2);
+    for(let i=0;i<60;i++){
+      c.save(); c.rotate(i*TAU/60);
+      c.fillStyle=i%5?'#f6db9d94':ivory;
+      const h=i%5?12:31;
+      c.fillRect(-2,-r+18,i%5?3:5,h);c.restore();
+    }
+    c.beginPath();c.arc(0,0,r,-TAU/4,TAU*(p-.25));c.strokeStyle=gold;c.lineWidth=6;c.stroke();
+    const x=r*Math.sin(TAU*p),y=-r*Math.cos(TAU*p);
+    gleam(x,y,43,gold);star(x,y,17,ivory);
+    c.restore();
+    textLine('2026',393,92,'serif',gold);
+    // Align each fully legible number to the tick in the audio.
+    for(const [n,time] of [['၃',18.18],['၂',19.09],['၁',20.13]]){
+      const u=t-time;
+      layer(fade(u,-.17,.81,.14),()=>{
+        textLine(n,913,328-35*s(-.15,.35,u),'mm',ivory);
+      });
+    }
+    textLine('နှစ်သစ်ကို ကြိုဆိုရအောင်',1434,61,'mm',gold);
+  });
+}
+stage.start(t=>{
+  c.save();
+  background(t);sky(t);
+  if(t<3.9){
+    thread(t);
+    layer(1-s(3.1,3.84,t),()=>{
+      textLine('JAPAN   ×   MYANMAR',257,34,'label');
+      year('2026',1360,207);
+      textLine('နှစ်ဟောင်းကို နှုတ်ဆက်ရင်း',1538,57);
+    });
+  }
+  for(const [a,b,place] of [
+    [4,6.96,'TOKYO TOWER'],[7.28,10.38,'MOUNT FUJI'],
+    [10.57,13.63,'BAGAN'],[13.89,17.09,'SHWEDAGON']
+  ])layer(fade(t,a,b),()=>{
+    textLine(place,1485,37,'label',gold);
+    star(540,1410,17,ivory);
+  });
+  verses(t,4.05,10.1,['ဂျပန်မှာ ရှိနေသူတွေရော'],1295,63);
+  verses(t,10.5,16.92,['မြန်မာပြည်မှာ ရှိနေသူတွေရော'],1295,61);
+  clock(t);
+  fireworks(t);
+  layer(s(21.12,21.86,t),()=>{
+    const z=s(24.36,25.34,t),back=s(32.64,33.68,t);
+    const size=1-z+.84*back;
+    const y=1180+size*138;
+    year('2027',y,132+126*size);
+    textLine('HAPPY NEW YEAR',y-115-51*size,35+8*size,'label');
+  });
+  verses(t,21.58,24.88,['နှစ်သစ်မှာ'],1542,69,true);
+  verses(t,24.88,28.95,['ဘယ်နေရာမှာ ရှိနေပါစေ'],1440,68);
+  verses(t,28.95,33.21,['ချစ်ရသူတွေနဲ့အတူ','ပြုံးပျော်ရတဲ့နေ့တွေ များပါစေ။'],1430,63,true);
+  verses(t,33.25,36.65,['ပျော်ရွှင်စရာ နှစ်သစ်ဖြစ်ပါစေ။'],1522,63,true);
+  c.restore();
+});
+</script>
+</body>
+</html>
