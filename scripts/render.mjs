@@ -24,8 +24,11 @@ const target='out/'+id+'-'+mode+'.mp4';
 const file='out/'+id+'-'+mode+'-props.json';
 
 if(props.preview) fs.rmSync(proof,{force:true});
-const concurrency=props.preview&&props.fullSizePreview?5:2;
+// Single-stage WebGL episodes may opt into a smaller browser pool.
+const settings=template?props.shots[0].renderSettings:undefined;
+const concurrency=settings?.concurrency??(props.preview&&props.fullSizePreview?5:2);
 const args=[cli,'render','src/index.jsx','PocketJP',target,'--props='+file,'--codec=h264','--crf='+(props.preview?17:16),'--concurrency='+concurrency,'--overwrite'];
+if(settings?.timeoutMs)args.push('--timeout='+settings.timeoutMs);
 if(template||props.shots.some(s=>s.scene==='ogikubo'))args.push('--gl=swangle');
 if(process.env.CHROME_PATH)args.push('--browser-executable='+process.env.CHROME_PATH);
 const stage=template?prepareStage(template):null;

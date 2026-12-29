@@ -12,6 +12,10 @@
     {
       "scene": "explainer",
       "style": "3d-globe-network",
+      "renderSettings": {
+        "concurrency": 1,
+        "timeoutMs": 120000
+      },
       "frames": 1800,
       "source": "local",
       "outroFrames": 60

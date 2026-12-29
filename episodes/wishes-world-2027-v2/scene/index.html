@@ -16,6 +16,10 @@ import { TAU, clamp, createRng, noise2D, smoothstep } from "/core/runtime/motion
 // frames belong to the shared brand outro, with the music continuing.
 const st=new ExplainerStage({id:'wishes-world-2027-v2',title:document.title,duration:58,aspect:'9:16',fps:30,bg:'#04102c'});
 const W=1080,H=1920,c=st.ctx;
+// Keep layout in original coordinates. Only the preview backing buffers shrink.
+const resolution=new URLSearchParams(window.location.search).get('reduced')==='1' ? 0.5 : 1;
+st.canvas.width=W*resolution;
+st.canvas.height=H*resolution;
 // start controls the painting and caption, arrival marks the aircraft touchdown.
 const stops=[
   {id:'bagan',city:'BAGAN',country:'မြန်မာပြည်',lon:94.86,lat:21.17,start:0,arrival:2,
@@ -62,7 +66,12 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 // A square transparent layer can be composited at either map size.
 const MAP_SIZE=1024;
-renderer.setSize(MAP_SIZE,MAP_SIZE,false);
+function sizeGlobe(t){
+  // The small globe is 288 px across. Increase detail for the homecoming.
+  // Derive the size from time so out-of-order seeks work too.
+  const side=(t<41.95?MAP_SIZE/2:MAP_SIZE)*resolution;
+  if(renderer.domElement.width!==side)renderer.setSize(side,side,false);
+}
 const V = (x=0, y=0, z=0) => new THREE.Vector3(x,y,z);
 const rad = Math.PI / 180;
 const rng = createRng(308);
@@ -129,7 +138,7 @@ function glint(parent,color,diameter) {
 // The inline coastline is in equirectangular coordinates at 20 units per degree.
 function atlas() {
   const coast = new Path2D(document.getElementById("land").textContent);
-  const c = canvas(4096,2048,(g,w,h) => {
+  const c = canvas(4096*resolution,2048*resolution,(g,w,h) => {
     g.fillStyle="black"; g.fillRect(0,0,w,h);
     g.scale(w/7200,h/3600);
     g.lineJoin="round";
@@ -141,7 +150,8 @@ function atlas() {
     g.fillStyle="#ffff00"; g.fill(coast,"evenodd");
     g.setTransform(1,0,0,1,0,0);
     // Bake once. Latitude bands near the poles get ice in the surface shader.
-    const tile = canvas(1024,1024,(p,n) => {
+    const tileSize=1024*resolution;
+    const tile = canvas(tileSize,tileSize,(p,n) => {
       const im=p.createImageData(n,n);
       for(let y=0;y<n;y++) for(let x=0;x<n;x++) {
         let v=0, a=.42;
@@ -157,7 +167,7 @@ function atlas() {
     });
     g.globalCompositeOperation="lighter";
     for(let i=0;i<4;i++) for(let j=0;j<2;j++) {
-      g.setTransform(i%2?-1:1,0,0,j?-1:1,(i+i%2)*1024,j*2048);
+      g.setTransform(i%2?-1:1,0,0,j?-1:1,(i+i%2)*tileSize,j*tileSize*2);
       g.drawImage(tile,0,0);
     }
   });
@@ -472,6 +482,7 @@ function travel(t){
   return {i,u,lon:east[i]+(east[i+1]-east[i])*u};
 }
 function fly(t){
+  sizeGlobe(t);
   const {i,u,lon}=travel(t),leg=legs[i];
   globe(410,lon);
   const jetPos=leg.path.getPointAt(u),up=jetPos.clone().normalize();
@@ -631,6 +642,7 @@ function message(t){
   verses(t,54,58.6,['ဝေးကွာနေကြတဲ့ မိသားစုတိုင်း','ပြန်လည်ဆုံတွေ့နိုင်ကြပါစေ။'],1460,58,true);
 }
 st.start(t=>{
+  c.setTransform(resolution,0,0,resolution,0,0);
   background(t);
   message(t);
 });

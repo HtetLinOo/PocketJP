@@ -15,6 +15,8 @@ Nine AI-generated city illustrations and the portrait [cover](thumbnail.jpg) wer
 
 ## Local review
 
+V2 uses one Remotion tab and a 120-second timeout. The stage defers heavy drawing until after frame selection and reports seek failures before the outer deadline. The preview uses a smaller canvas and terrain texture. The globe uses a smaller buffer for the corner view and switches to full detail on the return. Final output remains 1080 × 1920 at 30 fps. Generate a fresh preview after pulling this change.
+
 Episode check passed. No render, approval or platform rights check has been performed. No extra audio file is needed.
 
 1. Run `npm run preview -- wishes-world-2027-v2` from the project root.
