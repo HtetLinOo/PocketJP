@@ -2,9 +2,9 @@
 
 Worldwide greeting. Portrait 9:16, 30 fps, 1,800 frames. The original 39-second Japan and Myanmar greeting stays available as wishes-2027.
 
-Adapted from [doorlessai/explainer-video · 3d-globe-network](https://github.com/doorlessai/explainer-video/tree/e01d8419b920ccc7f8f8406b6bb21a48ff40942d/styles/3d-globe-network) under the [MIT license](../../vendor/explainer-video/LICENSE). STYLE.md and style.json document the upstream template. The local scene uses its Three.js globe, public-domain Natural Earth coastline, atmospheric shader, hubs and spherical paths. PocketJP adds a modeled aircraft, nine flights, eight converging lights, Burmese typography and fireworks. Positions depend on the requested time. An opaque star field covers each switch between cities.
+Adapted from [doorlessai/explainer-video · 3d-globe-network](https://github.com/doorlessai/explainer-video/tree/e01d8419b920ccc7f8f8406b6bb21a48ff40942d/styles/3d-globe-network) under the [MIT license](../../vendor/explainer-video/LICENSE). STYLE.md and style.json document the upstream template. The local scene uses its Three.js globe, public-domain Natural Earth coastline, atmospheric shader, hubs and spherical paths. PocketJP adds a modeled aircraft, ten eastbound flights, nine converging lights, Burmese typography and fireworks. Positions depend on the requested time. The globe has fixed tilt and no roll. Longitude increases through the date line. A small corner globe stays steady over dissolving city art and expands once on the return from Dubai. The existing shared banner accepts an optional duration. This edition uses 58 seconds of animation and 2 seconds of branding. Other episodes retain their default.
 
-Eight AI-generated city illustrations and the portrait [cover](thumbnail.jpg) were created for this cut. Bagan, U Bein and Shwedagon use the existing wishes-2027 paintings. Font and [OFL](scene/OFL.txt) are bundled. The projected routes are artistic connections between cities, independent of local midnight times.
+Nine AI-generated city illustrations and the portrait [cover](thumbnail.jpg) were created for this cut. Bagan, U Bein and Shwedagon use the existing wishes-2027 paintings. Font and [OFL](scene/OFL.txt) are bundled. The projected routes are artistic connections between cities, independent of local midnight times.
 
 ## Music record
 
@@ -18,7 +18,7 @@ Eight AI-generated city illustrations and the portrait [cover](thumbnail.jpg) we
 Episode check passed. No render, approval or platform rights check has been performed. No extra audio file is needed.
 
 1. Run `npm run preview -- wishes-world-2027` from the project root.
-2. Watch `out/wishes-world-2027-preview.mp4`. Check the Bagan opening, transitions, Burmese lines, the return around 44s, countdown, music and banner.
+2. Watch `out/wishes-world-2027-preview.mp4`. Check the Bagan opening, the Pacific crossing, the phone conversation at 24–34s, Dubai at 38s, the homecoming, the 47s countdown, the two wishes and the 58s banner.
 3. After approval run `npm run final -- wishes-world-2027 --approved`. Review `out/wishes-world-2027-final.mp4` and the platform's copyright checks before scheduling.
 
 [Storyboard](storyboard.md) · [Posting copy](social.md)

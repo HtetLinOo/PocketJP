@@ -5,7 +5,8 @@
   "voice": "audio/wishes-world-2027.mp3",
   "branding": {
     "logo": "images/pocketjp-logo.jpg",
-    "banner": "images/pocketjp-banner.jpg"
+    "banner": "images/pocketjp-banner.jpg",
+    "outroSeconds": 2
   },
   "shots": [
     {
@@ -13,7 +14,7 @@
       "style": "3d-globe-network",
       "frames": 1800,
       "source": "local",
-      "outroFrames": 90
+      "outroFrames": 60
     }
   ],
   "captions": []

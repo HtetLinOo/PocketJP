@@ -12,27 +12,41 @@ import * as THREE from "three";
 import { ExplainerStage } from "/core/runtime/stage.js";
 import { TAU, clamp, createRng, noise2D, smoothstep } from "/core/runtime/motion.js";
 
-// PocketJP adaptation of the MIT 3d-globe-network stage. The final 90
+// PocketJP adaptation of the MIT 3d-globe-network stage. The final 60
 // frames belong to the shared brand outro, with the music continuing.
-const st=new ExplainerStage({id:'wishes-world-2027',title:document.title,duration:57,aspect:'9:16',fps:30,bg:'#04102c'});
+const st=new ExplainerStage({id:'wishes-world-2027',title:document.title,duration:58,aspect:'9:16',fps:30,bg:'#04102c'});
 const W=1080,H=1920,c=st.ctx;
+// start controls the painting and caption, arrival marks the aircraft touchdown.
 const stops=[
-  ['bagan','BAGAN','မြန်မာပြည်',94.86,21.17],
-  ['tokyo','TOKYO','ဂျပန်',139.69,35.68],
-  ['bangkok','BANGKOK','ထိုင်း',100.5,13.75],
-  ['kl','KUALA LUMPUR','မလေးရှား',101.69,3.14],
-  ['singapore','SINGAPORE','စင်ကာပူ',103.82,1.29],
-  ['seoul','SEOUL','တောင်ကိုရီးယား',126.98,37.56],
-  ['sydney','SYDNEY','ဩစတြေးလျ',151.21,-33.87],
-  ['nyc','NEW YORK','အမေရိကန်',-74,40.71],
-  ['london','LONDON','ဗြိတိန်',-.12,51.5],
-  ['shwedagon','YANGON','မြန်မာပြည်',96.15,16.8]
+  {id:'bagan',city:'BAGAN',country:'မြန်မာပြည်',lon:94.86,lat:21.17,start:0,arrival:2,
+    lines:["ကမ္ဘာကြီးရဲ့ ဘယ်နေရာမှာပဲ","ရောက်နေပါစေ…"]},
+  {id:'bangkok',city:'BANGKOK',country:'ထိုင်း',lon:100.5,lat:13.75,start:4,arrival:5,
+    lines:["နေထိုင်ကြတဲ့ နိုင်ငံတွေ","မတူကြသလို…"]},
+  {id:'kl',city:'KUALA LUMPUR',country:'မလေးရှား',lon:101.69,lat:3.14,start:8,arrival:9,
+    lines:["နှစ်သစ်ကို ကြိုဆိုကြတဲ့","အချိန်တွေလည်း မတူကြပါဘူး။"]},
+  {id:'singapore',city:'SINGAPORE',country:'စင်ကာပူ',lon:103.82,lat:1.29,start:12,arrival:13,
+    lines:["ဒါပေမဲ့ နှစ်သစ်ကူးညမှာ","အရင်ဆုံး သတိရမိတာက…"]},
+  {id:'seoul',city:'SEOUL',country:'တောင်ကိုရီးယား',lon:126.98,lat:37.56,start:16,arrival:17,
+    lines:["“အိမ်ကလူတွေ အိပ်ပြီလား…”"]},
+  {id:'tokyo',city:'TOKYO',country:'ဂျပန်',lon:139.69,lat:35.68,start:20,arrival:21,
+    lines:["နှစ်သစ်ဆုတောင်းပေးဖို့","အိမ်ကို ဖုန်းခေါ်လိုက်တော့…"]},
+  {id:'sydney',city:'SYDNEY',country:'ဩစတြေးလျ',lon:151.21,lat:-33.87,start:24,arrival:24.75,
+    lines:["“သားရေ… နေကောင်းရဲ့လား”","“ထမင်းရော စားပြီးပြီလား” တဲ့။"]},
+  {id:'nyc',city:'NEW YORK',country:'အမေရိကန်',lon:-74,lat:40.71,start:29,arrival:30.75,
+    lines:["နှစ်တွေ ဘယ်လောက်ပြောင်းပြောင်း","အမေ့မေးခွန်းလေးကတော့ အတူတူပါပဲ။"]},
+  {id:'london',city:'LONDON',country:'ဗြိတိန်',lon:-0.12,lat:51.5,start:34,arrival:35.2,
+    lines:["ဘယ်လောက်ဝေးဝေး","ရောက်နေပါစေ…"]},
+  {id:'dubai',city:'DUBAI',country:'ယူအေအီး',lon:55.2744,lat:25.1972,start:38,arrival:39.25,
+    lines:["ကျွန်တော်တို့အားလုံးမှာ","တူညီတဲ့ အိမ်တစ်အိမ်ရှိပါတယ်။"]},
+  {id:'shwedagon',city:'YANGON',country:'မြန်မာပြည်',lon:96.15,lat:16.8,start:42,arrival:44.25,
+    lines:[]}
 ];
+const HOME=stops.length-1;
 const pictures={},homeArt=['bagan','ubein','shwedagon'];
 const face=new FontFace('Wish','url(./NotoSerifMyanmar-Bold.ttf)',{weight:'700'});
 await Promise.all([
   face.load().then(font=>document.fonts.add(font)),
-  ...[...stops.map(a=>a[0]),'ubein'].map(async id=>{
+  ...[...stops.map(a=>a.id),'ubein'].map(async id=>{
     const art=new Image(),folder=homeArt.includes(id)?'wishes-2027':'wishes-world-2027';
     art.src=new URL('../../../../images/'+folder+'/'+id+'.webp',document.baseURI).href;
     await art.decode();
@@ -41,14 +55,14 @@ await Promise.all([
 ]);
 await document.fonts.ready;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, st.W / st.H, 0.05, 100);
+const camera = new THREE.PerspectiveCamera(32, 1, 0.05, 100);
 const renderer = new THREE.WebGLRenderer({alpha: true, antialias: true});
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
-const resize = (w, h) => renderer.setSize(w, h, false);
-resize(st.W, st.H);
-st.onResize(resize);
+// A square transparent layer can be composited at either map size.
+const MAP_SIZE=1024;
+renderer.setSize(MAP_SIZE,MAP_SIZE,false);
 const V = (x=0, y=0, z=0) => new THREE.Vector3(x,y,z);
 const rad = Math.PI / 180;
 const rng = createRng(308);
@@ -218,15 +232,15 @@ const air = solid(planet,new THREE.SphereGeometry(R*1.075,192,128), new THREE.Sh
 air.renderOrder=-2;
 
 // Spherical interpolation keeps the route above the surface even on long spans.
-const ports=stops.map(a=>a.slice(3));
+const ports=stops.map(({lon,lat})=>[lon,lat]);
 const hubs=ports.map(([lon,lat],i) => {
   const pin=group(earth);
   pin.position.copy(geo(lon,lat,R+.023));
   pin.quaternion.setFromUnitVectors(V(0,0,1),pin.position.clone().normalize());
-  const r=(i===0||i===9) ? 0.045 : 0.023;
-  bead(pin,ink((i===0||i===9)?0xffbe63:0xcaf7ff),r);
+  const r=(i===0||i===HOME) ? 0.045 : 0.023;
+  bead(pin,ink((i===0||i===HOME)?0xffbe63:0xcaf7ff),r);
   solid(pin,new THREE.TorusGeometry(r*1.7,r*.122,8,48),ink(ivory));
-  glint(pin,(i===0||i===9)?gold:0x66e5ff,r*7);
+  glint(pin,(i===0||i===HOME)?gold:0x66e5ff,r*7);
   return pin;
 });
 function route(a,b,lift) {
@@ -237,16 +251,10 @@ function route(a,b,lift) {
     return va.clone().applyAxisAngle(axis,angle*u).multiplyScalar(R+.026+Math.sin(Math.PI*u)*lift);
   }));
 }
-function frame(z,x,y,fov=32) {
-  camera.position.set(0,0,z);
-  camera.rotation.set(0,0,0);
-  camera.fov=fov;
-  camera.setViewOffset(st.W,st.H,st.W/2-x,st.H/2-y,st.W,st.H);
-}
-function globe(r,x,y,lon,lat,roll) {
-  const focal=st.H/(2*Math.tan(16*rad));
-  frame(R*Math.hypot(1,focal/r),x,y);
-  earth.rotation.set(lat*rad,-lon*rad,roll*rad,"ZXY");
+function globe(r,lon){
+  const focal=MAP_SIZE/(2*Math.tan(16*rad));
+  camera.position.set(0,0,R*Math.hypot(1,focal/r));
+  earth.rotation.set(16.8*rad,-lon*rad,0,"ZXY");
 }
 const s=smoothstep;
 const fade=(t,start,end,d=.45)=>s(start,start+d,t)*(1-s(end-d,end,t));
@@ -288,8 +296,8 @@ function star(x,y,r,color){
 // separate travelling light, reflections, particles and ballistic sparks.
 const water=Array.from({length:140},()=>[rng(),rng(),rng()*TAU,rng()]);
 function plate(id,t,x=0,width=W){
-  const pic=pictures[id], waterLine={bangkok:1280,kl:1320,singapore:1280,sydney:1130,nyc:1480,london:1360,ubein:1100}[id];
-  const scale=Math.max(width/pic.width,H/pic.height)*(1.045+.027*Math.sin(.32*t));
+  const pic=pictures[id], waterLine={bangkok:1280,kl:1320,singapore:1280,sydney:1130,nyc:1480,london:1360,dubai:1190,ubein:1100}[id];
+  const scale=Math.max(width/pic.width,H/pic.height)*(1.027+.011*Math.sin(.25*t));
   const w=pic.width*scale,h=pic.height*scale;
   const shift=id==='ubein'?-0.12:0;
   c.save();
@@ -419,115 +427,140 @@ for(const dir of [-1,1]){
   bead(body,orange,.032,-.38,.92*dir,0);
 }
 wing([[-.64,0],[-.9,.25],[-.99,.25],[-.93,0]],orange,-.012).rotation.x=Math.PI/2;
-const linesMat=ink(0xffbc50);
-function transit(a,b,lift){
+const linesMat=ink(0xffbc50,{transparent:true,depthWrite:false});
+const homeMat=ink(0xffcf6b);
+function transit(a,b,lift,material=linesMat){
   const path=route(a,b,lift);
-  const trail=tube(earth,linesMat,path,.012,128,8);
+  const trail=tube(earth,material,path,.017,128,8);
   const light=bead(earth,ink(0xfffcd6),.033);
   glint(light,0xffaf36,.53);
   return {path,trail,light};
 }
-const legs=ports.slice(1).map((p,i)=>transit(i,i+1,i===3?.07:i===2?.12:.39));
-const reunion=Array.from({length:8},(_,i)=>transit(i+1,9,.35+i*.072));
+// The flight follows the surface. Only longitude drives the camera, so the
+// long Pacific leg cannot pitch the audience from Sydney up to New York.
+const legs=ports.slice(1).map((p,i)=>{
+  const angle=geo(...ports[i]).angleTo(geo(...p));
+  return transit(i,i+1,Math.min(.34,angle*.38));
+});
+const reunion=ports.slice(1,HOME).map((_,i)=>transit(i+1,HOME,.34+.061*i,homeMat));
+const halo=glint(hubs[HOME],0xffc04d,1);
 function trace(item,u){
   item.trail.visible=u>0;
   item.trail.geometry.setDrawRange(0,Math.floor(128*u)*48);
   item.light.visible=u>0&&u<1;
   if(item.light.visible)item.light.position.copy(item.path.getPointAt(u));
 }
-const halo=glint(hubs[9],0xffc04d,1);
-function fly(i,t,start,finish){
-  const last=i===8,land=last?44.35:finish-.32;
-  const u=s(start+.32,land,t),leg=legs[i];
+
+// Keep the date-line crossing continuous. Ease just the edges of a leg,
+// spreading the turn across its whole duration without a mid-flight whip.
+const east=[ports[0][0]];
+for(let j=1;j<ports.length;j++){
+  const delta=(ports[j][0]-ports[j-1][0]+360)%360;
+  east.push(east[j-1]+delta);
+}
+function cruise(x){
+  const d=.16;
+  if(x<d)return x*x/(2*d*(1-d));
+  if(x>1-d)return 1-(1-x)*(1-x)/(2*d*(1-d));
+  return (x-d/2)/(1-d);
+}
+function travel(t){
+  let i=0;
+  while(i<HOME-1&&t>=stops[i+1].arrival)i++;
+  const from=stops[i].arrival,to=stops[i+1].arrival;
+  const u=cruise(clamp((t-from)/(to-from)));
+  return {i,u,lon:east[i]+(east[i+1]-east[i])*u};
+}
+function fly(t){
+  const {i,u,lon}=travel(t),leg=legs[i];
+  globe(410,lon);
   const jetPos=leg.path.getPointAt(u),up=jetPos.clone().normalize();
   const across=up.clone().cross(leg.path.getTangentAt(u)).normalize();
   const forward=across.clone().cross(up);
-  const pull=s(start,start+.92,t)*(1-s(finish-.92,finish,t));
-  const radius=(last?460:450)+(1-pull)*570+(i===2?240:i===3?440:0);
-  const following=leg.path.getPointAt(.64*u+.36*s(start,land+.32,t)).normalize();
-  const lon=Math.atan2(following.x,following.z)/rad;
-  const lat=Math.asin(following.y)/rad;
-  // Pan on the shorter legs to keep flight movement legible at phone size.
-  const sweep=[145,-145,28,165,86,86,165,145,145][i]*(2*u-1)*pull*(last?1-s(44,45.5,t):1);
-  const dy=(i===2||i===3)?175*(2*u-1)*pull:0;
-  globe(radius,540+sweep,835+dy,lon,lat,5*Math.sin(Math.PI*u));
-  jet.position.copy(jetPos).addScaledVector(up,.105);
+  jet.position.copy(jetPos).addScaledVector(up,.13);
   jet.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(forward,across,up));
-  body.rotation.x=.22*Math.sin(u*TAU);
-  const reveal=s(start+.1,start+.52,t)*(1-s(land-.24,land+.22,t));
+  // Hide heading changes over the stops, especially the close KL–Singapore pair.
+  const reveal=fade(t,stops[i].arrival,stops[i+1].arrival,.43);
   jet.visible=reveal>0;
-  jet.scale.setScalar(.38*reveal*450/radius);
-  legs.forEach((leg,j)=>trace(leg,j===i?u:0));
-  reunion.forEach((arc,j)=>trace(arc,last?s(44.25+.115*j,46.65+.135*j,t):0));
+  jet.scale.setScalar(.46*reveal);
+  const home=s(44.2,45.15,t);
+  linesMat.opacity=1-home;
+  legs.forEach((arc,j)=>trace(arc,j<i?1:j===i?u:0));
+  reunion.forEach((arc,j)=>trace(arc,s(44.2+.065*j,46.05+.057*j,t)));
   hubs.forEach((pin,j)=>{
-    const k=(j===i||j===i+1)?1:last&&j>0?s(44.15,44.6,t):0;
-    pin.visible=k>0;
+    const k=j<=i?1:j===i+1?s(0,.13,u):0;
+    pin.visible=!!k;
     pin.scale.setScalar(k);
   });
-  halo.material.opacity=last?s(44.2,47,t)*(.8+.18*Math.cos(t*5)):0;
+  halo.material.opacity=home*(.85+.12*Math.cos(t*4));
   renderer.render(scene,camera);
 }
-// Composite the opaque stars and transparent WebGL layer as one image.
-// The previous city remains fully opaque until this transition covers it.
-const space=canvas(W,H,()=>{}),spaceCtx=space.getContext('2d');
-const flights=legs.map((leg,i)=>({
-  start:i===0?1.96:2+5*i,
-  end:i===8?50.44:4.54+5*i
-}));
-function background(t){
-  let city=0;
-  for(const {start,end} of flights)if(t>=(start+end)/2)city++;
-  plate(city===9?'ubein':stops[city][0],t);
-  if(city===9)layer(s(52,53.15,t),()=>plate('shwedagon',t));
-  flights.forEach(({start,end},i)=>{
-    const k=fade(t,start,end,.64);
-    if(k<=0)return;
-    fly(i,t,start,end);
-    spaceCtx.fillStyle=night;
-    spaceCtx.fillRect(0,0,W,H);
-    spaceCtx.drawImage(renderer.domElement,0,0,W,H);
-    layer(k,()=>c.drawImage(space,0,0));
-  });
-  sky(t);
-  tint([[0,'#03152b19'],[.46,'#020c2400'],[.60,'#020c2429'],[.74,'#020a23bd'],[1,'#010a21ec']]);
-}
 
-// The opening thought stays across the first flight. The last two wishes
-// span the homecoming, leaving the top of the sky free for the year.
-function message(t){
-  verses(t,-.55,4.13,['ကမ္ဘာကြီးရဲ့ ဘယ်နေရာမှာပဲ','ရောက်နေပါစေ…'],1410,63,true);
-  for(let i=1;i<=8;i++){
-    const start=4+(i-1)*5;
-    layer(fade(t,start,start+3.40,.42),()=>{
-      const [,city,country]=stops[i];
-      textLine(city,1330,42,'label',gold);
-      textLine(country,1450,83);
+// Lock the map to one position during the nine city paintings. Enlarge it
+// once, on the return home. All transforms use absolute time for seeking.
+function journey(t){
+  const visible=fade(t,1.35,47.35,1);
+  if(visible<=0)return;
+  const k=s(41.95,44.65,t);
+  const x=230+310*k,y=1155-350*k,r=144+281*k;
+  fly(t);
+  layer(visible,()=>{
+    gleam(x,y,r*1.36,'#4390c3',.32);
+    disc(c,x,y,r+1,'#051225','#ffdf9f88',2);
+    const half=r*MAP_SIZE/820;
+    c.drawImage(renderer.domElement,x-half,y-half,2*half,2*half);
+  });
+}
+function snow(t){
+  for(const [x,y,f,q] of dust){
+    const yy=(y+85*(.4+f)*t)%H;
+    layer(.75*s(0,90,yy)*(1-s(880,1170,yy)),()=>{
+      disc(c,x+19*Math.sin(q+t),yy,1.5+3*f,ivory);
     });
   }
-  const notes=[
-    'နှစ်ကူးချိန်တွေ မတူကြပေမယ့်',
-    'နှစ်သစ်မှာ အရင်ဆုံး သတိရမိတာက…',
-    '“အိမ်ကလူတွေ အိပ်ပြီလား…”',
-    'ဖုန်းလေးတစ်ချက် ခေါ်လိုက်တော့',
-    '“ထမင်းစားပြီးပြီလား” တဲ့။',
-    'အဲဒီအသံလေး ကြားလိုက်ရရင်…',
-    'အိမ်ပြန်ရောက်သွားသလိုပဲ။'
-  ];
-  notes.forEach((line,i)=>{
-    const a=6.99+i*5;
-    layer(fade(t,a,a+2.55,.32),()=>textLine(line,1455,52,'mm',ivory,888));
-  });
-  verses(t,42,45.48,['ကျွန်တော်တို့အားလုံးမှာ','တူညီတဲ့ အိမ်တစ်အိမ်ရှိပါတယ်။'],1420,58);
-  verses(t,45.4,47.62,['မြန်မာပြည်'],1440,96,true);
+}
+function background(t){
+  // Keep an opaque painting underneath each soft dissolve.
+  let idx=0;
+  while(idx<HOME-1&&t>=stops[idx+1].start+.54)idx++;
+  plate(stops[idx].id,t);
+  if(idx<HOME-1){
+    const next=stops[idx+1];
+    layer(s(next.start-.54,next.start+.54,t),()=>plate(next.id,t));
+  }
+  layer(fade(t,15.9,20.1,.55),()=>snow(t));
+  layer(s(41.5,42.85,t),()=>{c.fillStyle=night;c.fillRect(0,0,W,H)});
+  layer(s(46.35,47.35,t),()=>plate('ubein',t));
+  layer(s(49.55,50.65,t),()=>plate('shwedagon',t));
+  sky(t);
+  const shade=1-s(41.9,43,t);
+  layer(shade,()=>tint([[0,'#02133500'],[.43,'#02133500'],[.61,'#041332cc'],[.77,'#030f2dea'],[1,'#010a21f7']]));
+  layer(1-shade,()=>tint([[0,'#03152b29'],[.47,'#020c2400'],[.59,'#020c2425'],[.74,'#020a23bd'],[1,'#010a21ec']]));
+  journey(t);
+}
+
+function message(t){
+  for(let i=0;i<HOME;i++){
+    const {city,country,start,lines}=stops[i],end=stops[i+1].start;
+    if(t<start||t>=end)continue;
+    layer(fade(t,i===0?1.35:start,end,.4),()=>{
+      c.translate(115,0);
+      textLine(city,1113,35,'label',gold,506);
+      textLine(country,1206,57,'mm',ivory,506);
+    });
+    verses(t,i===0?-.55:start,end,lines,1440,57,i===0||i===6||i===7);
+  }
+  verses(t,42,44.28,['အဲဒါကတော့…'],1420,69);
+  verses(t,44.25,47,['မြန်မာပြည်'],1420,96,true);
   for(let i=0;i<3;i++){
     const a=47+i;
-    layer(fade(t,a,a+1,.19),()=>textLine(['၃','၂','၁'][i],237,132,'mm',gold));
+    layer(fade(t,a,a+1,.15),()=>textLine(['၃','၂','၁'][i],441,195,'mm',gold));
   }
-  verses(t,47.55,52.15,['၂၀၂၇ နှစ်သစ်မှာ','အမိမြေကြီး အမြန်ဆုံးအေးချမ်းပြီး'],1410,56,true);
-  verses(t,52.08,57.62,['ဝေးကွာနေကြတဲ့ မိသားစုတိုင်း','ပြန်လည်ဆုံတွေ့နိုင်ကြပါစေ။'],1410,58,true);
-  layer(s(49.9,50.65,t),()=>{
-    textLine('HAPPY NEW YEAR',266,52,'label',ivory);
-    year('2027',439,214);
+  verses(t,50,54,['၂၀၂၇ နှစ်သစ်မှာ','အမိမြေကြီး အမြန်ဆုံးငြိမ်းချမ်းပြီး…'],1410,56,true);
+  verses(t,54,58.6,['ဝေးကွာနေကြတဲ့ မိသားစုတိုင်း','ပြန်လည်ဆုံတွေ့နိုင်ကြပါစေ။'],1410,58,true);
+  layer(s(49.98,50.62,t),()=>{
+    textLine('HAPPY NEW YEAR',236,50,'label',ivory);
+    year('2027',382,181);
   });
 }
 st.start(t=>{

@@ -55,7 +55,7 @@ const Film=({shots,voice,voiceTrimBefore,voiceVolume,captions,branding})=>{
         {shot.scene==="shinjuku1885" ? <ShinjukuPlate shot={shot}><Shot shot={shot}/></ShinjukuPlate> : <Shot shot={shot}/>}
       </Sequence>;
     })}
-    {branding?.banner && <PocketJPOutro banner={branding.banner}/>}
+    {branding?.banner && <PocketJPOutro banner={branding.banner} seconds={branding.outroSeconds}/>}
     {captions && <Overlay shots={shots} captions={captions}/>}
     {branding?.logo && <PocketJPWatermark logo={branding.logo}/>}
     {voice && <Audio src={staticFile(voice)} trimBefore={voiceTrimBefore} volume={voiceVolume}/>}
