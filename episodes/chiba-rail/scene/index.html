@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PocketJP · Chiba · 01:12</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { CatmullRomCurve3, Vector3 } from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, lerp, smoothstep, Easing } from "/core/runtime/motion.js";
+
+function pointOn(path, d) {
+  let lo = 0, hi = path.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo], b = path[hi], u = clamp((d - a.d) / (b.d - a.d));
+  return { x: lerp(a.x,b.x,u), y: lerp(a.y,b.y,u), index: lo };
+}
+
+function measure([color, start, end, ...points]) {
+  const curve = new CatmullRomCurve3(points.map(([x,y]) => new Vector3(x,y,0)), false, "centripetal");
+  const path = [], stops = [0];
+  let d = 0;
+  for (let i = 1; i < points.length; i++) {
+    const samples = Math.ceil(curve.points[i-1].distanceTo(curve.points[i]) / 2);
+    for (let k = i === 1 ? 0 : 1; k <= samples; k++) {
+      const {x,y} = curve.getPoint((i-1 + k/samples) / (points.length-1));
+      const prev = path.at(-1);
+      if (prev) d += Math.hypot(x-prev.x, y-prev.y);
+      path.push({x,y,d});
+    }
+    stops.push(d);
+  }
+  return {color,start,end,path,stops,length:d};
+}
+function built(track,t) {
+  const {start,end,length,stops} = track;
+  if (t >= end) return length;
+  if (t <= start) return 0;
+  const d = length * (t-start)/(end-start);
+  const i = stops.findIndex(stop => stop > d);
+  const a = stops[i-1], b = stops[i];
+  // A short deceleration on approach, with no dwell or jump in the counter.
+  const u = (d-a)/(b-a);
+  return lerp(a,b,lerp(u, smoothstep(0,1,u), 0.36));
+}
+
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+
+function ring(c,x,y,r,color,age,duration) {
+  if (age < 0 || age >= duration) return;
+  const u = age/duration;
+  c.save();
+  c.globalAlpha = 0.74*(1-u)**2;
+  disc(c,x,y,r*(1.1+2.8*Easing.easeOutQuad(u)),null,color,r*0.35*(1-0.65*u));
+  c.restore();
+}
+
+// Metro Line Growth • travel order only, no fictional map coordinates.
+// All assets must settle before registering the seekable capture stage.
+import {duration,chapters,notes,jr,keisei,check} from './guide.js';
+const night='#071427', paper='#f8f6ed', mist='#b6cde3', gold='#ffcf48',
+  mint='#76efd1', sky='#87cdff', coral='#ff917e';
+const ink=[gold,gold,gold,mint,mint,sky,coral,mint];
+const art=new Image();
+art.src=new URL('../../../../images/chiba-rail/night.webp',location.href);
+const face=new FontFace('PocketMM','url(./NotoSansMyanmar-Bold.ttf)',{weight:'700'});
+await Promise.all([art.decode(),face.load()]);
+document.fonts.add(face);
+await document.fonts.ready;
+const stage=new ExplainerStage({id:'metro-line-growth',title:document.title,bg:night,
+  duration,fps:30,chapters:chapters.map(([start,,title],i)=>({start,title,end:chapters[i+1]?.[0]??duration}))});
+
+function box(c,x,y,w,h,color,r=0){
+  c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill();
+}
+function label(c,s,x,y,size,color=paper,max=896,align='center'){
+  const mm=/[\u1000-\u109f]/u.test(s);
+  c.font=mm?'700 '+size+'px PocketMM, Arial, sans-serif':'bold '+size+'px Arial, sans-serif';
+  c.textAlign=align;c.textBaseline='alphabetic';c.fillStyle=color;
+  const m=c.measureText(s);
+  const scale=Math.min(1,max/Math.max(m.width,1));
+  c.save();c.translate(x,y);c.scale(scale,scale);
+  c.fillText(s,0,(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2);
+  c.restore();
+}
+function line(c,x1,y1,x2,y2,w,color){
+  c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.lineWidth=w;c.strokeStyle=color;c.stroke();
+}
+function photo(c,p){
+  c.drawImage(art,4,p*512+5,1016,502,0,0,1080,534);
+  const g=c.createLinearGradient(0,0,0,535);
+  g.addColorStop(0,'#06152899');g.addColorStop(.48,'#08162800');g.addColorStop(1,night);
+  c.fillStyle=g;c.fillRect(0,0,1080,536);
+  box(c,588,90,388,68,'#06142bea',34);
+  label(c,'31 DEC 26   /   01 JAN 27',782,124,28,paper,350);
+  label(c,'AI ILLUSTRATION',970,462,22,'#e4ecfb',280,'right');
+}
+const coords=[[135,818],[135,915],[189,1012],[189,1109],[135,1206],[135,1303]];
+const lines=[measure([gold,0,11.8,...coords]),measure([sky,0,6.4,...coords])];
+function route(c,kind,t){
+  const r=lines[kind],list=kind?keisei:jr,accent=r.color;
+  const d=built(r,t),tip=pointOn(r.path,d);
+  c.lineCap='round';c.lineJoin='round';
+  for(const [dist,w,color] of [[r.length,16,'#314860'],[d,13,accent]]){
+    c.beginPath();c.moveTo(...coords[0]);
+    for(const a of r.path){if(a.d>dist)break;c.lineTo(a.x,a.y)}
+    const b=pointOn(r.path,dist);c.lineTo(b.x,b.y);c.lineWidth=w;c.strokeStyle=color;c.stroke();
+  }
+  list.forEach(([name,time],j)=>{
+    const [x,y]=coords[j],active=d>=r.stops[j];
+    const weight=smoothstep(r.stops[j]-35,r.stops[j]+2,d);
+    const color=active?accent:mist;
+    disc(c,x,y,17+weight*3,night,color,7);
+    if(active)disc(c,x,y,8,paper);
+    label(c,name,255,y,kind?57:52,active?paper:mist,kind?700:455,'left');
+    if(time)label(c,time,954,y,56,color,213,'right');
+  });
+  // The pulse follows the measured spline and comes to rest at the terminus.
+  ring(c,tip.x,tip.y,18,accent,(t+.25)%1.6,1.6);
+  disc(c,tip.x,tip.y,10,paper);
+}
+function clock(c,x,y,r,minutes,accent){
+  disc(c,x,y,r,'#0c223d',accent,6);
+  for(let j=0;j<60;j++){
+    const a=j*TAU/60,b=r-(j%5===0?30:16);
+    line(c,x+b*Math.sin(a),y-b*Math.cos(a),x+(r-10)*Math.sin(a),y-(r-10)*Math.cos(a),j%5?2:5,j%5?'#56738b':mist);
+  }
+  c.lineCap='round';
+  for(const [a,len,w,col] of [[TAU*minutes/720,.48,14,paper],[TAU*minutes/60,.74,9,accent]]){
+    line(c,x,y,x+len*r*Math.sin(a),y-len*r*Math.cos(a),w,col);
+  }
+  disc(c,x,y,13,accent);
+}
+function timetable(c,rows,accent){
+  rows.forEach(([a,b],j)=>{
+    const y=836+j*147;
+    label(c,a,101,y,43,mist,407,'left');
+    label(c,b,959,y,61,j===rows.length-1?accent:paper,435,'right');
+    line(c,100,y+72,960,y+72,2,'#30455f');
+  });
+}
+function sheet(c,i,t){
+  const [start,p,title,eyebrow]=chapters[i],age=Math.max(0,t-start),accent=ink[i];
+  box(c,0,0,1080,1920,night);photo(c,p);
+  line(c,96,535,154,535,8,accent);
+  label(c,eyebrow,180,535,33,accent,742,'left');
+  label(c,title,92,645,i===0?145:91,paper,874,'left');
+  if(i===0){
+    label(c,'Shinjuku   →   Chiba',100,808,72,gold,857,'left');
+    clock(c,294,1090,183,60+12*smoothstep(0,2.6,age),gold);
+    label(c,'01:12',735,1068,147,paper,410);
+    label(c,'SHINJUKU  •  JAN 01',730,1184,32,mist,422);
+    label(c,'JR  9448B   /   LOCAL',530,1340,40,gold);
+  }else if(i===1||i===5){
+    const k=i===5;
+    label(c,k?'20–50 min   /   9 trains each way':'01 JAN   /   9448B   /   JST',97,746,36,accent,858,'left');
+    route(c,k?1:0,age);
+    label(c,k?'Selected stops   •   Keisei Narita terminus':'Selected departures   •   Chiba arrival',530,1390,31,mist,878);
+  }else if(i===2){
+    label(c,'00:10  –  04:40',530,883,111,accent,865);
+    label(c,'ခန့်မှန်းပြေးဆွဲချိန်',530,1008,57,paper);
+    line(c,128,1150,932,1150,7,'#354860');
+    const x=128+804*smoothstep(.2,3.4,age);
+    line(c,128,1150,x,1150,9,gold);disc(c,x,1150,18,gold);
+    label(c,'10 min',118,1238,52,mist,340,'left');
+    label(c,'125 min',943,1238,52,gold,340,'right');
+    label(c,'JR CHŪŌ–SŌBU LOCAL',530,1355,37,paper);
+  }else if(i===3){
+    label(c,'အထူးရထား ထွက်ချိန်ခန့်မှန်း',530,825,58,mist);
+    label(c,'Chiba  →  Narita',100,948,50,mint,850,'left');
+    label(c,'01:20    /    03:10',530,1068,91,paper,849);
+    line(c,99,1150,961,1150,2,'#355268');
+    label(c,'Narita  →  Chiba',100,1220,50,mint,850,'left');
+    label(c,'02:10    /    03:50',530,1336,91,paper,849);
+  }else if(i===4){
+    label(c,'CHIBA STATION',530,797,40,mint);
+    clock(c,281,1065,170,147+43*smoothstep(0,4,age),mint);
+    label(c,'02:27',722,963,103,paper,410);
+    label(c,'ARRIVE   /   9448B',722,1052,34,mist,410);
+    label(c,'03:10',722,1160,103,mint,410);
+    label(c,'DEPART   /   9473M',722,1250,34,mist,410);
+    label(c,'03:40   •   Narita',530,1371,58,paper);
+  }else if(i===6){
+    check.forEach(([name,stations],j)=>{
+      const y=810+j*158;
+      const v=smoothstep(j*.65,j*.65+.55,age);
+      line(c,111,y,111,y+76,8,'#374358');line(c,111,y,111,y+76*v,8,coral);
+      label(c,name,156,y+7,58,paper,779,'left');
+      label(c,stations,156,y+79,39,mist,795,'left');
+    });
+  }else{
+    timetable(c,[['Shinjuku','01:12'],['Chiba arrival','02:27'],['Chiba departure','03:10'],['Narita','03:40']],accent);
+    label(c,'JR   /   9448B  →  9473M',530,1400,34,mint);
+  }
+  const note=notes.findLast(([time])=>time<=Math.max(t,start));
+  label(c,note[1],525,1515,58,paper,891);
+  label(c,note[2],525,1629,62,accent,891);
+  label(c,'POCKETJP     /     CHIBA',94,1774,30,mist,475,'left');
+  label(c,'JR EAST    +    KEISEI',959,1774,27,mist,390,'right');
+  for(let j=0;j<chapters.length;j++){
+    const x=94+109*j;
+    box(c,x,1710,100,6,'#2a405b',3);
+    const a=chapters[j][0],b=chapters[j+1]?.[0]??duration;
+    if(t>a)box(c,x,1710,100*clamp((t-a)/(b-a)),6,ink[j],3);
+  }
+}
+stage.start((t,{ctx:c})=>{
+  const i=chapters.findLastIndex(([start])=>t>=start);
+  const local=t-chapters[i][0];
+  c.save();
+  if(i>0 && local<.42){
+    // Cover the outgoing artwork with a single opaque moving edge.
+    // Sample it before the cut so no new captions leak onto the old board.
+    sheet(c,i-1,chapters[i][0]-.001);
+    const x=1080*(1-smoothstep(0,.42,local));
+    c.save();c.beginPath();c.rect(x,0,1081-x,1920);c.clip();sheet(c,i,t);c.restore();
+  }else sheet(c,i,t);
+  c.restore();
+});
+</script>
+</body>
+</html>
