@@ -72,7 +72,7 @@ function ring(c,x,y,r,color,age,duration) {
 import {duration,chapters,notes,jr,keisei,check} from './guide.js';
 const night='#071427', paper='#f8f6ed', mist='#b6cde3', gold='#ffcf48',
   mint='#76efd1', sky='#87cdff', coral='#ff917e';
-const ink=[gold,gold,gold,mint,mint,sky,coral,mint];
+const ink=[gold,gold,gold,sky,mint,mint,coral,mint];
 const art=new Image();
 art.src=new URL('../../../../images/chiba-rail/night.webp',location.href);
 const face=new FontFace('PocketMM','url(./NotoSansMyanmar-Bold.ttf)',{weight:'700'});
@@ -108,7 +108,7 @@ function photo(c,p){
   label(c,'AI ILLUSTRATION',970,462,22,'#e4ecfb',280,'right');
 }
 const coords=[[135,818],[135,915],[189,1012],[189,1109],[135,1206],[135,1303]];
-const lines=[measure([gold,0,11.8,...coords]),measure([sky,0,6.4,...coords])];
+const lines=[measure([gold,0,10.8,...coords]),measure([sky,0,6.4,...coords])];
 function route(c,kind,t){
   const r=lines[kind],list=kind?keisei:jr,accent=r.color;
   const d=built(r,t),tip=pointOn(r.path,d);
@@ -163,8 +163,8 @@ function sheet(c,i,t){
     label(c,'01:12',735,1068,147,paper,410);
     label(c,'SHINJUKU  •  JAN 01',730,1184,32,mist,422);
     label(c,'JR  9448B   /   LOCAL',530,1340,40,gold);
-  }else if(i===1||i===5){
-    const k=i===5;
+  }else if(i===1||i===3){
+    const k=i===3;
     label(c,k?'20–50 min   /   9 trains each way':'01 JAN   /   9448B   /   JST',97,746,36,accent,858,'left');
     route(c,k?1:0,age);
     label(c,k?'Selected stops   •   Keisei Narita terminus':'Selected departures   •   Chiba arrival',530,1390,31,mist,878);
@@ -177,16 +177,16 @@ function sheet(c,i,t){
     label(c,'10 min',118,1238,52,mist,340,'left');
     label(c,'125 min',943,1238,52,gold,340,'right');
     label(c,'JR CHŪŌ–SŌBU LOCAL',530,1355,37,paper);
-  }else if(i===3){
+  }else if(i===4){
     label(c,'အထူးရထား ထွက်ချိန်ခန့်မှန်း',530,825,58,mist);
     label(c,'Chiba  →  Narita',100,948,50,mint,850,'left');
     label(c,'01:20    /    03:10',530,1068,91,paper,849);
     line(c,99,1150,961,1150,2,'#355268');
     label(c,'Narita  →  Chiba',100,1220,50,mint,850,'left');
     label(c,'02:10    /    03:50',530,1336,91,paper,849);
-  }else if(i===4){
+  }else if(i===5){
     label(c,'CHIBA STATION',530,797,40,mint);
-    clock(c,281,1065,170,147+43*smoothstep(0,4,age),mint);
+    clock(c,281,1065,170,147+43*smoothstep(0,2.8,age),mint);
     label(c,'02:27',722,963,103,paper,410);
     label(c,'ARRIVE   /   9448B',722,1052,34,mist,410);
     label(c,'03:10',722,1160,103,mint,410);
