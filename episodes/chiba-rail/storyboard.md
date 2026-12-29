@@ -1,18 +1,18 @@
-# Chiba · Recording guide
+# Chiba · Voice timing
 
-[narration.txt](narration.txt) ကို ပုံမှန်စကားပြောသလို ဖတ်ပါ။ စာပိုဒ်တစ်ပိုဒ်နဲ့တစ်ပိုဒ်ကြား ခဏနားပေးပါ။ စက္ကန့်အတိအကျ လိုက်စရာမလိုပါ။
+Source length 73.643 s. The first spoken sentence starts near 1.83 s. The edit skips 1.60 s, leaving about 0.23 s before speech. The last word ends around 70.66 s in the edit. Times below are relative to the film, including transition lead-ins.
 
-| Draft seconds | Visual |
-| --- | --- |
-| 0–13 | Introduce Chiba after the Tokyo and Yokohama guides. Show 01:12 as one Shinjuku departure. |
-| 13–26 | Trace JR 9448B along six selected stations. The final time is arrival. |
-| 26–32 | Compare the corridor service window with the range of waits. |
-| 32–42 | Trace the Keisei local and highlight its terminus. |
-| 42–48 | Both directions of the JR Chiba–Narita service. |
-| 48–52 | 43 minutes at Chiba, then JR 9473M to Narita. |
-| 52–64 | Four lines to check before planning a late connection. |
-| 64–72 | Hold the worked example for a screenshot. |
-| 72–75 | PocketJP banner. |
+| Seconds | Frames inclusive | Visual |
+| --- | --- | --- |
+| 0–13.73 | 0–411 | Tokyo and Yokohama follow-up. Show 01:12 as a Shinjuku example. |
+| 13.73–26.50 | 412–794 | JR 9448B. Highlight Ichikawa, Nishi-Funabashi, Funabashi and Tsudanuma at frames 618, 640, 678 and 704. |
+| 26.50–31.70 | 795–950 | Service window and longest gap across the corridor. |
+| 31.70–40.73 | 951–1221 | Keisei Ueno to Keisei Narita. |
+| 40.73–47.90 | 1222–1436 | Keep both JR departures on screen through the second time. |
+| 47.90–62.17 | 1437–1864 | Highlight the towns first, then the four lines in spoken order. |
+| 62.17–66.77 | 1865–2002 | Travel reminder with the 43-minute JR connection example. |
+| 66.77–71.20 | 2003–2135 | Hold the four example times through the sharing request. |
+| 71.20–74.20 | 2136–2225 | PocketJP banner. |
 
 ## အသံထွက်
 

@@ -2,7 +2,7 @@
   "title": "PocketJP · Chiba | 01:12 from Shinjuku · 2027",
   "format": "portrait",
   "fps": 30,
-  "voice": null,
+  "voice": "audio/local-chiba-rail.m4a",
   "branding": {
     "logo": "images/pocketjp-logo.jpg",
     "banner": "images/pocketjp-banner.jpg"
@@ -11,10 +11,12 @@
     {
       "scene": "explainer",
       "style": "metro-line-growth",
-      "frames": 2250,
+      "frames": 2226,
       "source": "local",
       "outroFrames": 90
     }
   ],
-  "captions": []
+  "captions": [],
+  "voiceTrimBefore": 48,
+  "voiceVolume": 1.82
 }
