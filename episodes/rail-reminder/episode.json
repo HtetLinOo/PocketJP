@@ -1,0 +1,25 @@
+{
+  "title": "PocketJP • နှစ်သစ်ကူးည အိမ်ပြန်ရထား • 31 Dec 2026",
+  "format": "portrait",
+  "fps": 30,
+  "voice": "audio/rail-reminder-sfx.mp3",
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg",
+    "outroSeconds": 1.4
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "metro-line-growth",
+      "frames": 900,
+      "source": "local",
+      "outroFrames": 42,
+      "renderSettings": {
+        "timeoutMs": 110000,
+        "concurrency": 2
+      }
+    }
+  ],
+  "captions": []
+}

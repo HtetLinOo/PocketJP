@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PocketJP • Last train</title>
+  <script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import { CatmullRomCurve3, Vector3 } from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, clamp, lerp, smoothstep, Easing } from "/core/runtime/motion.js";
+
+
+import {city,shade} from './city.js';
+import {railwayView} from './train.js';
+import {rect,grad,poly,line,group,dot,glow} from './graphics.js';
+import {platform} from './platform.js';
+
+const face=new FontFace('PocketMM','url(./NotoSansMyanmar-Bold.ttf)',{weight:'700'});
+const covers=['yokohama.jpg','chiba.jpg'].map(src=>{const im=new Image();im.src=src;return im;});
+await Promise.all([face.load(),...covers.map(im=>im.decode())]);
+document.fonts.add(face);
+await document.fonts.ready;
+
+const night='#04132a',paper='#f5fbff',ice='#70e3ff',gold='#ffda56',red='#ff7267';
+const stage=new ExplainerStage({
+  id:'metro-line-growth',title:document.title,bg:night,duration:28.6,fps:30,
+  chapters:[{start:0,end:4.15,title:'125 minutes'},{start:4.15,end:9,title:'Last train'},
+    {start:9,end:19.9,title:'JR East'},{start:19.9,end:24.4,title:'Tokyo Metro'},
+    {start:24.4,end:28.6,title:'PocketJP guides'}]
+});
+function label(c,txt,x,y,size,col=paper,width=850,align='center'){
+  const my=/[\u1000-\u109f]/.test(txt);
+  c.font=(my?'700 ':'900 ')+size+'px Arial, PocketMM, "Myanmar Text", sans-serif';
+  c.textAlign=align;c.textBaseline='middle';c.fillStyle=col;
+  c.fillText(txt,x,y+(my?size*.12:0),width);
+}
+// Simplified corridors. Shared stops are projections in diagram space.
+const SECTIONS=[
+  ['#a5ec53',9.18,11.24,[350,559],[387,478],[490,452],[576,507],[625,570],[625,664],[575,760],[456,757],[357,673],[350,559]],
+  ['#4cceff',12.21,14.23,[431,374],[485,433],[559,473],[604,511],[652,570],[652,665],[597,776],[492,835],[331,878]],
+  [gold,15.32,17.62,[141,569],[261,569],[352,578],[427,547],[539,547],[638,578],[739,578],[878,647]]
+];
+function pointOn(path, d) {
+  let lo = 0, hi = path.length - 1;
+  while (hi > lo + 1) {
+    const mid = (lo + hi) >> 1;
+    if (path[mid].d <= d) lo = mid;
+    else hi = mid;
+  }
+  const a = path[lo], b = path[hi], u = clamp((d - a.d) / (b.d - a.d));
+  return { x: lerp(a.x,b.x,u), y: lerp(a.y,b.y,u), index: lo };
+}
+
+function measure([color, start, end, ...points]) {
+  const curve = new CatmullRomCurve3(points.map(([x,y]) => new Vector3(x,y,0)), false, "centripetal");
+  const path = [], stops = [0];
+  let d = 0;
+  for (let i = 1; i < points.length; i++) {
+    const samples = Math.ceil(curve.points[i-1].distanceTo(curve.points[i]) / 2);
+    for (let k = i === 1 ? 0 : 1; k <= samples; k++) {
+      const {x,y} = curve.getPoint((i-1 + k/samples) / (points.length-1));
+      const prev = path.at(-1);
+      if (prev) d += Math.hypot(x-prev.x, y-prev.y);
+      path.push({x,y,d});
+    }
+    stops.push(d);
+  }
+  return {color,start,end,path,stops,length:d};
+}
+const tracks=SECTIONS.map(measure);
+function built(track,t) {
+  const {start,end,length,stops} = track;
+  if (t >= end) return length;
+  if (t <= start) return 0;
+  const d = length * (t-start)/(end-start);
+  const i = stops.findIndex(stop => stop > d);
+  const a = stops[i-1], b = stops[i];
+  // A short deceleration on approach, with no dwell or jump in the counter.
+  const u = (d-a)/(b-a);
+  return lerp(a,b,lerp(u, smoothstep(0,1,u), 0.36));
+}
+
+function disc(c,x,y,r,fill,stroke,width) {
+  c.beginPath();
+  c.arc(x,y,r,0,TAU);
+  if (fill) { c.fillStyle=fill; c.fill(); }
+  if (stroke) { c.lineWidth=width; c.strokeStyle=stroke; c.stroke(); }
+}
+
+function ring(c,x,y,r,color,age,duration) {
+  if (age < 0 || age >= duration) return;
+  const u = age/duration;
+  c.save();
+  c.globalAlpha = 0.74*(1-u)**2;
+  disc(c,x,y,r*(1.1+2.8*Easing.easeOutQuad(u)),null,color,r*0.35*(1-0.65*u));
+  c.restore();
+}
+
+
+function backdrop(c,t){
+  rect(c,0,0,1080,1920,grad(c,0,1800,'#082a50','#041229','#020a1e'));
+  for(let j=-20;j<35;j++){
+    const p=j*68+t*2;
+    line(c,'#648cb019',1,[p,0],[p-400,1920]);
+    line(c,'#648cb019',1,[0,p],[1080,p+140]);
+  }
+}
+function strokeTrack(c,track,d,color,width){
+  const tip=pointOn(track.path,d);
+  c.strokeStyle=color;c.lineWidth=width;c.lineJoin='round';c.lineCap='round';
+  c.beginPath();
+  for(let k=0;k<=tip.index;k++){
+    const p=track.path[k];c.lineTo(p.x,p.y);
+  }
+  c.lineTo(tip.x,tip.y);c.stroke();
+  return tip;
+}
+const rows=[
+  ['Yamanote','Loop   /   01:00 – 04:50','10–30'],
+  ['Keihin-Tōhoku / Negishi','Sakuragicho – Omiya   /   01:00 – 04:00','10–80'],
+  ['Chūō–Sōbu Local','Mitaka – Chiba   /   00:10 – 04:40','10–125']
+];
+function network(c,t){
+  backdrop(c,t);
+  label(c,'JR အထူးရထား ကြားချိန်',510,268,61);
+  // Hints of the bay and streets, with no geographic scale.
+  c.save();c.beginPath();c.rect(0,324,1080,625);c.clip();
+  const coast=new Path2D('M1080 990 H367 L428 918 551 862 600 812 650 805 677 745 713 776 750 702 802 722 866 702 1080 746Z');
+  c.fillStyle='#104575';c.fill(coast);c.lineWidth=3;c.strokeStyle='#33789e';c.stroke(coast);
+  label(c,'TOKYO BAY',811,843,24,'#a8d7f4',175);
+  for(const track of tracks)strokeTrack(c,track,track.length,'#38516e',10);
+  for(const track of tracks){
+    if(t<track.start)continue;
+    const d=built(track,t);
+    strokeTrack(c,track,d,night,24);
+    const tip=strokeTrack(c,track,d,track.color,14);
+    for(const stop of track.stops){
+      if(stop>d)break;
+      const p=pointOn(track.path,stop);
+      disc(c,p.x,p.y,9,paper,track.color,4);
+    }
+    if(t<track.end){glow(c,tip.x,tip.y,65,track.color,.5);disc(c,tip.x,tip.y,14,'white',track.color,5)}
+    else ring(c,tip.x,tip.y,20,track.color,t-track.end,1.15);
+  }
+  for(const [x,y,txt,i] of [[493,374,'Omiya',1],[197,879,'Sakuragicho',1],[148,514,'Mitaka',2],[866,588,'Chiba',2],[500,656,'Yamanote',0]]){
+    if(t>=tracks[i].start)label(c,txt,x,y,32,tracks[i].color,213,x===493?'left':'center');
+  }
+  c.restore();
+  label(c,'JR EAST     /     01 JAN 2027     •     JST',513,938,26,'#96bdda');
+  rows.forEach(([name,segment,wait],i)=>{
+    const {start,color}=tracks[i];if(t<start)return;
+    const rise=smoothstep(start,start+.34,t);
+    group(c,0,982+169*i+20*(1-rise),1,()=>{
+      rect(c,78,0,866,155,'#102d49',20);
+      rect(c,78,18,8,119,color,4);
+      label(c,name,111,46,38,paper,496,'left');
+      label(c,segment,111,106,27,'#c1d8f2',509,'left');
+      label(c,wait,787,49,59,color,260);
+      label(c,'မိနစ်ခြား',787,112,32,color,220);
+    },0,rise);
+  });
+  label(c,'လမ်းပိုင်းအလိုက် ခန့်မှန်းချိန်ပါ။',508,1550,44,ice);
+  label(c,'ကိုယ်စီးမယ့်ဘူတာရဲ့ အချိန်ကို စစ်ပါ။',508,1630,43);
+}
+
+function trainScene(c,t){
+  c.save();c.scale(1.92,1.92);
+  city(c,t,true);railwayView(c,t);shade(c);c.restore();
+}
+function darken(c,y=850){
+  rect(c,0,y,1080,1920-y,grad(c,y,1710,'#020d2300','#020d23ca','#020d23fa','#020d23'));
+}
+function opening(c,t){
+  trainScene(c,.28+t*1.21);
+  darken(c,950);
+  label(c,'ဒီည ရထားတစ်စီး လွတ်ရင်…',508,1160,61);
+  label(c,'125',386,1347,206,gold,418);
+  label(c,'မိနစ်',710,1360,87,gold,210);
+  label(c,'အထိ စောင့်ရနိုင်တယ်။',508,1525,64);
+  label(c,'CHŪŌ–SŌBU LOCAL    /    MITAKA – CHIBA',508,1630,31,ice);
+}
+function miss(c,t){
+  platform(c,t-4.15);
+  darken(c,1120);
+  label(c,'Countdown ပြီးရင်',510,1337,62);
+  label(c,'အိမ်ပြန်ရထား ရှိသေးလား။',510,1460,64,gold);
+  label(c,'လိုင်းတိုင်း ညလုံးပေါက် မပြေးပါဘူး။',510,1594,47);
+}
+function metro(c,t){
+  backdrop(c,t);
+  label(c,'TOKYO METRO',510,325,85,paper);
+  for(let i=0;i<3;i++){
+    const y=512+i*131;
+    line(c,'#255272',26,[0,y],[1080,y]);
+    for(let x=45;x<1080;x+=143)disc(c,x,y,16,night,'#6e94ab',7);
+  }
+  const u=smoothstep(19.88,20.18,t);
+  group(c,514,642,.83+.17*u,()=>{
+    glow(c,0,0,333,red,.21);
+    disc(c,0,0,202,night,red,23);
+    arcClock(c);
+    line(c,red,25,[-143,143],[143,-143]);
+  });
+  label(c,'ညလုံးပေါက် မပြေးပါဘူး။',510,1006,66,red);
+  label(c,'နောက်ဆုံးရထားချိန်လည်း',510,1140,55);
+  label(c,'နောက်မဆုတ်ပေးပါဘူး။',510,1247,58);
+  rect(c,88,1395,850,143,gold,24);
+  label(c,'မထွက်ခင် အပြန်ရထားချိန် စစ်ပါ။',514,1463,48,night,798);
+  label(c,'31 DEC 2026    →    01 JAN 2027',510,1620,30,ice);
+}
+function arcClock(c){
+  disc(c,0,0,139,null,paper,8);
+  for(let i=0;i<12;i++){
+    const a=TAU*i/12;disc(c,116*Math.cos(a),116*Math.sin(a),5,paper);
+  }
+  line(c,paper,14,[0,-88],[0,0],[74,23]);
+}
+function library(c,t){
+  backdrop(c,t);
+  label(c,'အိမ်ပြန်ရထား လမ်းညွှန်',515,412,65);
+  label(c,'POCKETJP    /    3 VIDEOS',515,519,35,gold);
+  ['TOKYO','YOKOHAMA','CHIBA'].forEach((name,i)=>{
+    const u=smoothstep(24.36+i*.14,24.81+i*.14,t);
+    const x=206+i*309, y=932+(1-u)*66;
+    group(c,x,y,.9+u*.1,()=>{
+      rect(c,-145,-254,290,508,'#ceeafa',18);
+      c.save();c.beginPath();c.roundRect(-141,-250,282,500,16);c.clip();
+      if(i===0){
+        c.save();c.translate(-141,-250);c.scale(282/1080,500/1920);
+        trainScene(c,2.5+.31*(t-24.4));c.restore();
+        rect(c,-142,75,284,175,grad(c,75,228,'#07183900','#071839','#071839'));
+        label(c,'NEW YEAR’S EVE',0,129,16,gold,234);
+        label(c,'TOKYO',0,173,51,paper,242);
+        label(c,'နှစ်ကူးည ရထားချိန်',0,220,21,paper,241);
+      }else c.drawImage(covers[i-1],-141,-250,282,500);
+      c.restore();
+      label(c,name,0,314,34,[ice,gold,paper][i],276);
+    },0,u);
+  });
+  label(c,'အသေးစိတ်ကို PocketJP မှာ',515,1402,54);
+  label(c,'ကြိုကြည့်ထားပါနော်။',515,1522,66,gold);
+}
+const pages=[[0,opening],[4.15,miss],[9,network],[19.9,metro],[24.4,library]];
+stage.start((t,st)=>{
+  const c=st.ctx;
+  c.save();c.scale(st.W/1080,st.H/1920);
+  const i=pages.findLastIndex(([start])=>t>=start);
+  const [start,draw]=pages[i];
+  c.save();draw(c,t);c.restore();
+  // A single moving edge reveals the new shot. No full-frame flash or timer.
+  if(i && t-start<.26){
+    const edge=1080*smoothstep(0,.26,t-start);
+    c.save();c.beginPath();c.rect(edge,0,1080-edge,1920);c.clip();
+    pages[i-1][1](c,start);c.restore();
+    rect(c,edge,0,5,1920,ice);
+  }
+  rect(c,0,0,1080,233,grad(c,0,233,'#020e24ec','#020e2400'));
+  label(c,'31 DEC 2026    /    TOKYO',943,125,35,paper,630,'right');
+  label(c,'LAST TRAIN     •     JST',943,181,26,gold,540,'right');
+  c.restore();
+});
+</script>
+</body>
+</html>
