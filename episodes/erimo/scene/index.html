@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketJP · Erimo</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import {makeWorld} from "./world.js";
+import {cuts, duration, locate} from "./story.js";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { clamp, spring, TAU } from "/core/runtime/motion.js";
+
+const harbor=new Image();
+harbor.src=new URL('../../../../images/erimo/harbor.webp',import.meta.url).href;
+await harbor.decode();
+const world=makeWorld(new URLSearchParams(location.search).has('reduced'));
+const chapters=cuts.map(({id,start,end})=>({start:start/30,end:end/30,title:id}));
+const st=new ExplainerStage({id:"satire-punch-explainer",title:"Erimo",aspect:"9:16",
+  duration,fps:30,bg:"#0c6785",chapters,events:[],lang:"my"});
+const c = st.ctx;
+const white="#F8F8F4", orange="#FF863D";
+const {sin,cos,PI} = Math;
+const punch = dt => spring(dt,{stiffness:510,damping:24});
+const hit = dt => dt < 0 ? 0 : Math.exp(-dt*9);
+function at(x,y,s,angle,paint) {
+  c.save(); c.translate(x,y); c.rotate(angle); c.scale(s,s); paint(); c.restore();
+}
+function ink(path, stroke, width, fill) {
+  if(fill){c.fillStyle=fill; c.fill(path)}
+  if(stroke && width>0){c.strokeStyle=stroke; c.lineWidth=width; c.stroke(path)}
+}
+const draw = (d,stroke,width,fill) => ink(new Path2D(d),stroke,width,fill);
+function oval(x,y,rx,ry,fill,stroke,w=0,rot=0) {
+  const p=new Path2D(); p.ellipse(x,y,rx,ry,rot,0,TAU); ink(p,stroke,w,fill);
+}
+const dot = (x,y,r,fill,stroke,w) => oval(x,y,r,r,fill,stroke,w);
+function rect(x,y,w,h,r,fill,stroke,lw=0) {
+  const p=new Path2D(); p.roundRect(x,y,w,h,r); ink(p,stroke,lw,fill);
+}
+function line(x,y,X,Y,col,w) {
+  c.beginPath(); c.moveTo(x,y); c.lineTo(X,Y); c.strokeStyle=col; c.lineWidth=w; c.stroke();
+}
+// A broad key above the page, a narrow reflection on polished edges.
+function ramp(x,y,X,Y,...colors) {
+  const g=c.createLinearGradient(x,y,X,Y);
+  colors.forEach((col,i)=>g.addColorStop(i/(colors.length-1),col));
+  return g;
+}
+const family='"Noto Sans Myanmar","Myanmar Text","Pyidaungsu",sans-serif';
+const label=(txt,x,y,size,color=white,width=864,role='body')=>st.drawText(txt,x,y,{
+  size,weight:700,family,align:'center',baseline:'middle',color,maxWidth:width,
+  role,strokeWidth:size*.17,strokeColor:'#152338',shadowBlur:6,shadowColor:'#15233883'
+});
+const progress=x=>clamp(x,0,1);
+const rand=i=>{const x=sin(95*i+45)*11601;return x-Math.floor(x)};
+function backdrop(t,{id,u}){
+  if(id==='mud'||id==='return'){
+    c.fillStyle=ramp(0,0,0,1920,'#abffdd','#1ca9af','#0c637f','#082b4c');
+    c.fillRect(0,0,1080,1920);
+    for(let j=0;j<7;j++){
+      const x=j*213+37*cos(t+j);
+      c.fillStyle=ramp(0,0,0,1450,'#fffbb842','#b9ffe300');
+      c.beginPath();c.moveTo(x,0);c.lineTo(x+94,0);c.lineTo(x-368,1490);c.lineTo(x-707,1490);c.fill();
+    }
+    for(let i=0;i<62;i++){
+      const x=rand(i)*1080+19*sin(i+2*t),y=127+rand(i+50)*200;
+      oval(x,y,14+28*rand(i),3,'#dcfff752');
+    }
+    return;
+  }
+  if(['cape','clear','wind','grow'].includes(id)){
+    c.fillStyle=ramp(0,0,0,1920,'#45b8ec','#b8fcff','#178495');
+    c.fillRect(0,0,1080,1920);
+    return;
+  }
+  c.drawImage(harbor,0,0,1080,1920);
+  for(let j=0;j<98;j++){
+    const x=1080*rand(j),y=888+rand(j+9)*841;
+    oval(x,y,2+16*(1+sin(t*3+j)),2.2,'#fffad175');
+  }
+}
+function drift(t,y){
+  for(let i=0;i<17;i++){
+    const x=((t*860+i*177)%1550)-300;
+    const h=y+sin(i*84)*304+cos(t*4+i)*16;
+    line(x,h,x+30+rand(i)*135,h-9,'#fffbdfb0',3+4*rand(i));
+  }
+}
+function surf(t,q){
+  const {id,u,dt}=q,sea=id==='mud'||id==='return';
+  if(sea){
+    const f=id==='mud'?progress(u*1.52-.14):progress(1-1.9*u);
+    c.save();c.globalAlpha=f;
+    c.fillStyle=ramp(0,40,0,1750,'#ed9f48cf','#a7572fb5','#774229a5');c.fillRect(0,0,1080,1920);
+    for(let i=0;i<125;i++)dot((rand(i)*1120+50*t)%1120,(rand(i+13)*1950+119*t)%1950,rand(i+5)*8+2,'#ffba6266');
+    c.restore();
+    for(let i=0;i<38;i++){
+      const x=rand(i+72)*1060+33*sin(3*t+i),y=1790-((t*146+1920*rand(i))%1950),r=4+14*rand(i+27);
+      dot(x,y,r,'#ffffff15','#b8ffff93',2.4);
+      dot(x-r*.44,y-r*.45,r*.19,'white');
+    }
+  }
+  if(id==='wind'||id==='gust'||id==='cover'){
+    drift(t,id==='wind'?910:1035);
+    if(id==='wind')for(let j=0;j<172;j++){
+      const a=(t*.68+rand(j))%1;
+      const x=241+963*a,y=840+275*rand(9+j)-sin(PI*a)*160+166*a;
+      oval(x,y,6+rand(j+40)*37,4+rand(j+29)*17,'#b658287d');
+    }
+  }
+  if(id==='cape'||id==='grow'){
+    at(540,351+9*cos(t*2),.92+.08*punch(dt),0,()=>{
+      rect(-218,-60,436,120,60,'#103a4eeb',cream,5);
+      st.drawText(id==='cape'?'北海道  ·  襟裳岬':'လေကာခြံ',0,0,{
+        size:49,weight:700,color:white,family:id==='cape'?'"Yu Gothic","Noto Sans CJK JP",sans-serif':family,baseline:'middle',align:'center',maxWidth:380});
+    });
+  }
+  if(id==='wind'&&u>.42){
+    const v=progress((u-.42)*4);
+    line(198,520,198+675*v,520,'#ffffff',9);dot(198,520,17,orange);dot(198+675*v,520,17,orange);
+    label('10 km',540,398,114,'#ffdc54');
+  }
+  if(id==='why'||id==='gust'&&u>.71){
+    const a=id==='why'?dt:dt-4.26;
+    at(796,465,Math.max(.01,punch(a)),.14*sin(6*a),()=>{
+      dot(0,0,117,'#fffcdf','#182948',11);
+      st.drawText(id==='why'?'?':'!',0,5,{size:174,family:'Arial,sans-serif',align:'center',baseline:'middle',weight:900,color:'#ed4927'});
+    });
+  }
+  if(id==='spade'||id==='home'){
+    const x=id==='home'?850:555;
+    for(let i=0;i<5;i++)at(x+143*cos(i*1.26),644+118*sin(i*1.26),.74+.27*sin(6*t+i),t*.37,()=>{
+      draw('M0 -36 Q4 -4 26 0 Q4 4 0 36 Q-4 4 -26 0 Q-4 -4 0 -36 Z','#9d4c17',3,'#ffe67a');
+    });
+  }
+}
+const cream='#fff5cd';
+st.start(t=>{
+  const q=locate(t);
+  c.save();c.lineCap='round';c.lineJoin='round';
+  backdrop(t,q);
+  c.drawImage(world(t,q),0,0,1080,1920);
+  surf(t,q);
+  if(q.frame<q.end-10||q.end!==duration*30){
+    const elapsed=(q.frame-q.line[0])/30;
+    c.fillStyle=ramp(0,1310,0,1660,'#061c3100','#061c315e','#061c3100');
+    c.fillRect(0,1310,1080,350);
+    const y=1465+19*hit(elapsed);
+    label(q.line[2],512,y,63,'#ffe053',846,'caption');
+  }
+  // A line of sea foam leads into the dive and back to the harbour.
+  for(const k of cuts)if(['mud','sow','return','home'].includes(k.id)){
+    const d=(q.frame-k.start)/11;
+    if(Math.abs(d)<1){
+      const y=960-2280*d;
+      for(let i=0;i<13;i++){
+        const x=i*95,dy=43*sin(i*.91+2*d);
+        rect(x-65,y-1040+dy,130,2080,64,null,'#e0fff8',15);
+      }
+      for(let i=0;i<13;i++)rect(i*95-65,y-1038+43*sin(i*.91+2*d),130,2076,64,'#32bfd1');
+    }
+  }
+  c.restore();
+});
+</script>
+</body>
+</html>

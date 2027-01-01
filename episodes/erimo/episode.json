@@ -1,0 +1,24 @@
+{
+  "title": "ငါးဖမ်းဖို့ သစ်ပင်စိုက်ခဲ့ကြတဲ့ တံငါသည်တွေ",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg"
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "satire-punch-explainer",
+      "frames": 2730,
+      "source": "local",
+      "outroFrames": 90,
+      "renderSettings": {
+        "concurrency": 1,
+        "timeoutMs": 90000
+      }
+    }
+  ],
+  "captions": []
+}
