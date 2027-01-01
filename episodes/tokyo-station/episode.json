@@ -1,0 +1,25 @@
+{
+  "title": "တိုကျိုဘူတာကြီး ဘယ်လိုဖြစ်ပေါ်လာခဲ့သလဲ?",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg",
+    "outroSeconds": 2
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "metro-line-growth",
+      "frames": 2460,
+      "source": "local",
+      "outroFrames": 60,
+      "renderSettings": {
+        "concurrency": 2,
+        "timeoutMs": 120000
+      }
+    }
+  ],
+  "captions": []
+}

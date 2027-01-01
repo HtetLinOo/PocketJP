@@ -1,0 +1,10 @@
+# Tokyo Station • historical notes
+
+Checked 2027-01-01. The central connection is one part of the station's history. City planning and the redevelopment of Marunouchi also shaped the project.
+
+- [JR East, Takanawa embankment](https://www.jreast.co.jp/takanawachikutei/seibikihon/pdf/seibikihon_cover.pdf) identifies the first line as Shimbashi–Yokohama in 1872. The Shinagawa–Yokohama portion opened earlier that year. Today's stations with those names do not all occupy the original sites.
+- [Tokyo Metropolitan Government, horse railway](https://www.toshiseibi.metro.tokyo.lg.jp/documents/d/toshiseibi/pdf_keikaku_chousa_singikai_pdf_tokyotoshizukuri_1_02) dates the horse tram to 1882 and Ueno to 1883. [Taito City](https://www.culture.city.taito.lg.jp/bunkatanbou/topics/famous_persons/ogai/japanese/guide_03.html) describes the journey via Ueno. It was one transfer option, not compulsory, and belongs to the early part of the story.
+- [Japan MLIT, historical railway network](https://www.mlit.go.jp/pri/results/gaiyou/pdf/170530.pdf) covers Ueno–Kumagaya in 1883 and the missing direct central rail link. Other connections via the west existed. The dotted horse tram is separate from the later main line.
+- [Tokyo Metropolitan Government, Marunouchi](https://www.toshiseibi.metro.tokyo.lg.jp/documents/d/toshiseibi/pdf_keikaku_chousa_singikai_pdf_tokyotoshizukuri_1_10) identifies 1890 as the decision to locate the central station in Marunouchi. Planning began before this.
+- [East Japan Railway Culture Foundation](https://www.ejrcf.or.jp/archive/db_shinbashi/36.html) describes construction starting in 1908, opening as Tokyo Station on 20 December 1914 and the change of Shimbashi station. [JR East history](https://www.jreast.co.jp/development/tech/pdf_52/tech-52-65-70.pdf) corroborates the dates.
+- [Tokyo Metropolitan Library, 100 years of the Yamanote loop](https://www.library.metro.tokyo.lg.jp/guide/event/uploads/yamanotesen_kanzyounten_100nen.pdf) documents the Tokyo–Ueno opening and the beginning of circular service on 1 November 1925. Green is a modern visual cue. The map depicts through service and omits stops, not the formal names of the tracks.
