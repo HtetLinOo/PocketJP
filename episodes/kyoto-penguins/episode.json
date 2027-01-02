@@ -1,0 +1,24 @@
+{
+  "title": "ပင်ဂွင်းတွေရဲ့ အချစ်ရေးကို လိုက်မှတ်ရင်း…",
+  "format": "portrait",
+  "fps": 30,
+  "voice": null,
+  "branding": {
+    "logo": "images/pocketjp-logo.jpg",
+    "banner": "images/pocketjp-banner.jpg"
+  },
+  "shots": [
+    {
+      "scene": "explainer",
+      "style": "satire-punch-explainer",
+      "frames": 2610,
+      "source": "local",
+      "outroFrames": 90,
+      "renderSettings": {
+        "concurrency": 1,
+        "timeoutMs": 90000
+      }
+    }
+  ],
+  "captions": []
+}

@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PocketJP · 京都のペンギン</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import {setUp} from "./set.js";
+import {cuts, duration, fps, locate} from "./story.js";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { spring, TAU } from "/core/runtime/motion.js";
+
+const pool=new Image();
+pool.src=new URL('../../../../images/kyoto-penguins/pool.webp',import.meta.url).href;
+await pool.decode();
+const drawCast=setUp(cuts,new URLSearchParams(location.search).has('reduced'));
+const chapters=cuts.map(({id,start,end})=>({start:start/fps,end:end/fps,title:id}));
+const st=new ExplainerStage({id:"satire-punch-explainer",title:"Kyoto Penguins",aspect:"9:16",
+  duration,fps,bg:"#1a6e7c",chapters,events:[],lang:"my"});
+const c=st.ctx;
+const {sin,cos,PI}=Math;
+const punch=dt=>spring(dt,{stiffness:510,damping:24});
+function at(x,y,s,angle,paint) {
+  c.save(); c.translate(x,y); c.rotate(angle); c.scale(s,s); paint(); c.restore();
+}
+function ink(path, stroke, width, fill) {
+  if(fill){c.fillStyle=fill; c.fill(path)}
+  if(stroke && width>0){c.strokeStyle=stroke; c.lineWidth=width; c.stroke(path)}
+}
+const draw = (d,stroke,width,fill) => ink(new Path2D(d),stroke,width,fill);
+function oval(x,y,rx,ry,fill,stroke,w=0,rot=0) {
+  const p=new Path2D(); p.ellipse(x,y,rx,ry,rot,0,TAU); ink(p,stroke,w,fill);
+}
+const dot = (x,y,r,fill,stroke,w) => oval(x,y,r,r,fill,stroke,w);
+function rect(x,y,w,h,r,fill,stroke,lw=0) {
+  const p=new Path2D(); p.roundRect(x,y,w,h,r); ink(p,stroke,lw,fill);
+}
+function line(x,y,X,Y,col,w) {
+  c.beginPath(); c.moveTo(x,y); c.lineTo(X,Y); c.strokeStyle=col; c.lineWidth=w; c.stroke();
+}
+const family='"Noto Sans Myanmar","Myanmar Text","Pyidaungsu",sans-serif';
+const navy='#112037',paper='#fff9e8',pink='#fb3468',lemon='#ffe453';
+function words(txt,x,y,size,maxWidth=840,fill=lemon){
+  st.drawText(txt,x,y,{size,family,weight:700,color:fill,maxWidth,align:'center',baseline:'middle',
+    strokeWidth:size*.146,strokeColor:navy,shadowBlur:4,shadowColor:'#1c162143'});
+}
+function subtitle(txt){
+  c.font='700 57px '+family;
+  const measure=s=>c.measureText(s).width;
+  const pieces=txt.split(' ');
+  let lines=[txt],best=Infinity;
+  if(measure(txt)>840)for(let i=1;i<pieces.length;i++){
+    const both=[pieces.slice(0,i).join(' '),pieces.slice(i).join(' ')];
+    const width=Math.max(...both.map(measure));
+    if(width<best){lines=both;best=width}
+  }
+  lines.forEach((s,i)=>words(s,514,1496+95*(i-(lines.length-1)/2),61));
+}
+function heart(x,y,scale,rot){
+  at(x,y,scale,rot,()=>{
+    draw('M 0 43 C -7 31 -64 -5 -44 -31 Q -25 -53 0 -27 Q 24 -54 44 -31 C 65 -5 9 33 0 43 Z',paper,6,pink);
+    oval(-24,-19,9,6,'#ffbcd1',null,0,-.52);
+  });
+}
+function threads(q){
+  const final=q.id==='punchline';
+  const count=q.id==='count';
+  const s=.89+.11*punch(q.dt);
+  at(540,269,s*.91,-.027,()=>{
+    rect(-375,-112,750,224,36,navy,'#f4bb78',13);
+    if(count){
+      words('၅၁ ကောင်',-168,0,58,310,paper);
+      for(let i=0;i<3;i++){
+        const x=67+i*106;
+        line(x-50,39,x+50,39,pink,7);line(x+50,39,x,-35,pink,7);line(x,-35,x-50,39,pink,7);
+        for(const [dx,y] of [[-50,39],[50,39],[0,-35]])dot(x+dx,y,10,lemon);
+      }
+    }else{
+      const xs=final?[-209,209]:[-257,-90,91,257];
+      const colors=final?['#86ddff',lemon]:['#ff9eb8','#f3463d','#bd83ff','#71b4ff'];
+      const y=i=>final?0:i%2?44:-44;
+      xs.forEach((x,i)=>{
+        if(i)line(xs[i-1],y(i-1),x,y(i),pink,7);
+        dot(x,y(i),48,paper);dot(x,y(i),39,colors[i]);
+      });
+      if(final){
+        // A pair of round spectacles and a daisy echo their costumes.
+        for(const x of [-224,-194])dot(x,0,13,null,navy,6);
+        for(let k=0;k<8;k++)dot(209+22*cos(k*PI/4),22*sin(k*PI/4),10,paper);
+        dot(209,0,14,'#a65327');
+        heart(0,0,1.23,0);
+      }
+    }
+  });
+}
+function accents(q){
+  if(['chart','count','punchline'].includes(q.id))threads(q);
+  if(['crush','flutter','oldpair','couple'].includes(q.id)){
+    for(let k=0;k<2;k++)heart(545+101*k,354+sin(3*q.dt+k)*16-62*k,.96-k*.36,-.24+.54*k);
+  }
+  if(['sideeye','notes','callback'].includes(q.id))words(q.id==='sideeye'?'!':'?',542,316,145,240,paper);
+  if(q.id==='pillow')words('Z z z',701,376,92,315,paper);
+  if(q.id==='entrance'||q.id==='ex')for(let i=0;i<17;i++){
+    const x=(i*643+q.dt*103)%1210-71,y=(i*247+q.dt*173)%1220;
+    at(x,y,.55+.27*cos(i),q.dt*1.48+i,()=>draw('M0 21 Q-41 -21 -9 -26 L0 -14 L10 -26 Q41 -21 0 21',paper,2,'#ff86a2'));
+  }
+}
+st.start(t=>{
+  const shot=locate(t);
+  c.save();c.lineCap='round';c.lineJoin='round';
+  // Full bleed, no stretching of the artwork.
+  const scale=Math.max(st.W/pool.width,st.H/pool.height);
+  const w=pool.width*scale,h=pool.height*scale;
+  c.drawImage(pool,(st.W-w)/2,(st.H-h)/2,w,h);
+  drawCast(c,shot);
+  accents(shot);
+  subtitle(shot.caption);
+  c.restore();
+});
+</script>
+</body>
+</html>
