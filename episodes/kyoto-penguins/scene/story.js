@@ -1,56 +1,39 @@
-// One narrator. Temporary pacing for the cast and set review, pending the actual take.
-// [seconds, shot, spoken line, short on-screen copy, cast {name,x,feetY,size,yaw,tilt}].
+import {phrases,lead,fps,storyFrames} from './cues.js';
+export {fps,storyFrames};
+export const duration=storyFrames/fps;
 const actor=(name,x,size=1,yaw=0,tilt=0,feetY=0)=>({name,x,size,yaw,tilt,feetY});
-const keeper=(x=0,s=1,yaw=0,tilt=0)=>actor('keeper',x,s,yaw,tilt);
-const rows=[
-  [4,'stakeout','ဒီလူကြီးကို ကြည့်ပါဦး။ မနက် အလုပ်ရောက်တာနဲ့ မှန်ပြောင်းတစ်လက်နဲ့ ချောင်းနေပြီ။',
-    'အလုပ်ရောက်တာနဲ့ ချောင်းနေပြီ။',[keeper(0,1.35,-.15,.10)]],
-  [5,'notes','ဘယ်သူက ဘယ်သူနဲ့ တွဲနေလဲ။ ဘယ်သူနဲ့ ပြတ်သွားလဲ။ တစ်ခုမကျန် လိုက်မှတ်နေတာဗျ။',
-    'ဘယ်သူက ဘယ်သူနဲ့ တွဲနေလဲ။',[keeper(0,1.16,.18,-.09)]],
-  [4,'reveal','သူ လိုက်ချောင်းနေတာ ဘယ်သူတွေလဲဆိုတော့… ပင်ဂွင်းတွေပါဗျာ။',
-    'ပင်ဂွင်းတွေပါဗျာ။',[actor('chie',-1.19,.94,.33),actor('shijo',1.13,.93,-.32)]],
-  [5,'chart','ဂျပန်က ကျိုတို ရေသတ္တဝါပြတိုက်မှာ ပင်ဂွင်းတွေရဲ့ အချစ်ရေးကို ဇယားတောင် ဆွဲထားတယ်။',
-    'ကျိုတိုက ပင်ဂွင်းအချစ်ဇယား',[keeper(-1.24,.86,.19),actor('shijo',1.1,.84,-.17)]],
-  [5,'count','နှစ်ထောင်နှစ်ဆယ့်ခုနစ်အတွက် ထုတ်ထားတဲ့ ဇယားထဲမှာ ပင်ဂွင်း ငါးဆယ့်တစ်ကောင်။ အချစ်တြိဂံက သုံးခုတောင်ဗျ။',
-    'ပင်ဂွင်း ၅၁ ကောင်၊ အချစ်တြိဂံ ၃ ခု',[keeper(0,.96,0,.08)]],
-  [4,'couple','ဒီလည်စည်းအနီနဲ့ တစ်ကောင်က ရှိဂျိုး။ ဘေးက ဖဲပြားပန်းရောင်လေးက သူ့ဇနီး ချိအဲ။',
-    'ချိအဲ နဲ့ ရှိဂျိုး',[actor('chie',-1.08,.9,.18,-.09),actor('shijo',1.05,.9,-.21,.09)]],
-  [4,'child','သူတို့မှာ အုရှိဝါကာဆိုတဲ့ သားလေးတစ်ကောင်လည်း ရှိသေးတယ်။',
-    'သားလေး အုရှိဝါကာ',[actor('ushiwaka',0,1.94,.07,.07)]],
-  [4,'entrance','အေးအေးချမ်းချမ်း နေကြတုန်း… ဟော၊ နေကာမျက်မှန်ကြီးနဲ့ တစ်ယောက် လာပြီ။',
-    'ဟော… ဘယ်သူများလဲ။',[actor('ane',0,1.17,-.2,.06)]],
-  [5,'ex','သူက အာနဲတဲ့။ ရှိဂျိုးရဲ့… အရင်မိန်းမဗျ။ အခု ရှိဂျိုးနားကို ပြန်ကပ်လာပြီတဲ့။',
-    'အာနဲ၊ ရှိဂျိုးရဲ့ အရင်ဇနီး',[actor('shijo',-1.17,.88,.15,-.08),actor('ane',1.14,.9,-.24)]],
-  [4,'sideeye','ခဏလေး။ ရှိဂျိုးရဲ့ မျက်နှာကို ကြည့်မနေနဲ့။ သူ့ဘေးက ချိအဲကို ကြည့်။',
-    'ဘေးက ချိအဲကို ကြည့်။',[actor('chie',-1.11,.91,.15,-.10),actor('shijo',1.13,.87,-.22,-.07)]],
-  [5,'friends','အဲဒီ အာနဲက ရှိဂျိုးတို့ရဲ့ သားလေးနဲ့လည်း တော်တော်ခင်သေးတယ်တဲ့။',
-    'သားလေးနဲ့လည်း ခင်သေးတယ်။',[actor('ane',-1.03,.93,.19),actor('ushiwaka',1.35,1.02,-.22,.08)]],
-  [4,'snack','လူကြီးတွေကတော့ ရှုပ်နေကြပြီ။ သားလေးကတော့… ငါးရရင် ပြီးရော။',
-    'ငါးရရင် ပြီးရော။',[actor('ushiwaka',0,2.05,-.03,-.07)]],
-  [6,'flutter','ဒါနဲ့ ပင်ဂွင်းတွေက တစ်ယောက်ယောက်ကို သဘောကျရင် တောင်ပံလေးတွေကို ဒီလို တဖျပ်ဖျပ် ခတ်ပြတတ်တယ်။',
-    'တဖျပ်ဖျပ်နဲ့ ဘယ်သူ့ကို ပြနေတာလဲ။',[actor('daisy',0,1.14,-.18,.09)]],
-  [5,'crush','ဒီတစ်ကောင်က ဘယ်သူ့ကို ခတ်ပြနေတာလဲဆိုတော့… ခုနက လိုက်မှတ်နေတဲ့ ဝန်ထမ်းကြီးကိုဗျ။',
-    'အဲ… ဝန်ထမ်းကြီးကိုလား။',[keeper(-1.18,.85,.22,-.13),actor('daisy',1.24,.81,-.25,.14)]],
-  [5,'oldpair','နှစ်ပေါင်းများစွာ အတူတူနေခဲ့တဲ့ ဂျူးဂျိုးနဲ့ ကုဂျိုးတို့ အတွဲကတော့ အေးဆေးပဲ။',
-    'ဂျူးဂျိုး နဲ့ ကုဂျိုး',[actor('jujo',-1,.89,.12,-.08),actor('kujo',1,.87,-.12,.18)]],
-  [5,'pillow','ကုဂျိုးက အိပ်ချင်လာရင် သူ့ယောကျာ်းကို ခေါင်းအုံးလုပ်ပြီး အိပ်လိုက်ရုံပဲ။',
-    'အိမ်မှာ ခေါင်းအုံးရှိပြီးသား။',[actor('jujo',-.94,.88,.05,-.04),actor('kujo',.97,.86,-.14,.30,-.27)]],
-  [5,'callback','အဲ… ဝန်ထမ်းကြီး ဘာလို့ ခဲတံကိုင်ပြီး ငိုင်နေတာလဲ။',
-    'ဇယားဆွဲလို့ ပြီးပြီလား။',[keeper(-.18,1.02,.16,-.18)]],
-  [5,'punchline','သူများအချစ်ရေး လိုက်မှတ်ရင်းနဲ့… ဇယားထဲ သူ့နာမည်ပါ ထည့်ရတော့မယ်တဲ့။',
-    'သူ့နာမည်ပါ ထည့်ရတော့မယ်တဲ့။',[keeper(-1.15,.8,.15,-.12),actor('daisy',1.1,.77,-.21,.18)]]
-];
-export const fps=30;
-let frame=0;
-export const cuts=rows.map(([seconds,id,voice,caption,cast])=>{
-  const start=frame;
-  frame+=Math.round(seconds*fps);
-  return {start,end:frame,id,voice,caption,cast};
+const marks={
+  stakeout:[actor('keeper',0,1.35,-0.15,0.1,0)],
+  notes:[actor('keeper',0,1.16,0.18,-0.09,0)],
+  reveal:[actor('chie',-1.19,0.94,0.33,0,0),actor('shijo',1.13,0.93,-0.32,0,0)],
+  chart:[actor('keeper',-1.24,0.86,0.19,0,0),actor('shijo',1.1,0.84,-0.17,0,0)],
+  count:[actor('keeper',0,0.96,0,0.08,0)],
+  couple:[actor('chie',-1.08,0.9,0.18,-0.09,0),actor('shijo',1.05,0.9,-0.21,0.09,0)],
+  child:[actor('ushiwaka',0,1.94,0.07,0.07,0)],
+  entrance:[actor('ane',0,1.17,-0.2,0.06,0)],
+  ex:[actor('shijo',-1.17,0.88,0.15,-0.08,0),actor('ane',1.14,0.9,-0.24,0,0)],
+  sideeye:[actor('chie',-1.11,0.91,0.15,-0.1,0),actor('shijo',1.13,0.87,-0.22,-0.07,0)],
+  friends:[actor('ane',-1.03,0.93,0.19,0,0),actor('ushiwaka',1.35,1.02,-0.22,0.08,0)],
+  snack:[actor('ushiwaka',0,2.05,-0.03,-0.07,0)],
+  flutter:[actor('daisy',0,1.14,-0.18,0.09,0)],
+  crush:[actor('keeper',-1.18,0.85,0.22,-0.13,0),actor('daisy',1.24,0.81,-0.25,0.14,0)],
+  oldpair:[actor('jujo',-1,0.89,0.12,-0.08,0),actor('kujo',1,0.87,-0.12,0.18,0)],
+  pillow:[actor('jujo',-0.94,0.88,0.05,-0.04,0),actor('kujo',0.97,0.86,-0.14,0.3,-0.27)],
+  callback:[actor('keeper',-0.18,1.02,0.16,-0.18,0)],
+  punchline:[actor('keeper',-1.15,0.8,0.15,-0.12,0),actor('daisy',1.1,0.77,-0.21,0.18,0)]
+};
+const all=Object.entries(phrases).flatMap(([id,lines])=>lines.map(([seconds,text])=>({
+  id,start:seconds===0?0:lead+Math.round(seconds*fps),text
+})));
+export const captions=all.map((l,i)=>({...l,end:all[i+1]?.start??storyFrames}));
+export const cuts=Object.keys(phrases).map(id=>{
+  const lines=captions.filter(l=>l.id===id);
+  return {id,start:lines[0].start,end:lines.at(-1).end,cast:marks[id],lines};
 });
-export const storyFrames=frame;
-export const duration=frame/fps;
 export function locate(t){
-  const f=Math.max(0,Math.min(storyFrames-1,Math.round(t*fps)));
-  const shot=cuts.find(c=>f<c.end);
-  return {...shot,dt:(f-shot.start)/fps,u:(f-shot.start)/(shot.end-shot.start-1)};
+  const frame=Math.max(0,Math.min(storyFrames-1,Math.round(t*fps)));
+  const shot=cuts.find(c=>frame<c.end);
+  const line=shot.lines.find(c=>frame<c.end);
+  const since=k=>(frame-shot.lines[k].start)/fps;
+  return {...shot,frame,dt:since(0),since,caption:line.text,u:(frame-shot.start)/(shot.end-shot.start-1)};
 }

@@ -322,3 +322,100 @@ export function pose(r,mark,shot){
     r.feet[k].rotation.x=id==='chie'&&alert&&k===1?-.35*Math.max(0,sin(12*t)):0;
   }
 }
+
+export function ease(t,span=.3){
+  const u=Math.max(0,Math.min(1,t/span));
+  return u*u*(3-2*u);
+}
+const bounce=(t,d=.45)=>t<=0||t>=d?0:4*t*(d-t)/(d*d);
+export function perform(r,mark,q){
+  pose(r,mark,q);
+  const {id:cut,dt:t,since}=q;
+  const {root,body,head,wings,feet,id}=r;
+  head.rotation.y+=.032*sin(t*2.8+mark.x);
+  if(id==='keeper'){
+    const writing=cut==='notes'||cut==='callback';
+    const scribble=writing?1-ease(t-(cut==='callback'?.74:4.77),.27):0;
+    const pencil=body.getObjectByName('pencil');
+    pencil.rotation.z=.73+.14*sin(29*t)*scribble;
+    wings[0].rotation.y=.65*scribble;
+    wings[1].rotation.y=-.56*scribble;
+    wings[0].rotation.x=(.24+.07*sin(22*t))*scribble;
+    head.rotation.x=.22*scribble;
+    if(cut==='stakeout'){
+      root.rotation.y+=.31*ease(t-.38,.64)-.41*ease(since(1),.59)+.27*ease(since(2));
+      body.rotation.z=.047*sin(3*t);
+    }
+    if(cut==='notes')head.rotation.x-=.16*ease(since(3));
+    if(cut==='crush'||cut==='punchline'){
+      const shock=cut==='crush'?t:since(1);
+      root.position.y+=.19*bounce(shock);
+      head.rotation.y+=.27*ease(shock);
+      head.rotation.z-=.11*bounce(shock,.62);
+    }
+    if(cut==='callback'){
+      wings[0].rotation.x+=.56*ease(t-.7);
+      head.rotation.z+=.2*ease(since(1));
+    }
+  }
+  if(id==='ane'){
+    const shades=head.getObjectByName('shades');
+    shades.position.y=-.17+(cut==='ex'?.89*ease(t-.8):0);
+    if(cut==='entrance'){
+      const step=t*PI*3.3,walk=1-ease(t-1.07,.43);
+      root.position.x+=4.3*(1-ease(t+.14,1.61));
+      body.rotation.z+=.091*sin(step)*walk;
+      for(const [i,foot] of feet.entries())foot.rotation.x=-.51*Math.max(0,sin(step+i*PI))*walk;
+      head.rotation.z-=.17*ease(t-1.37);
+    }
+    if(cut==='ex'){
+      const close=ease(since(2),.76);
+      root.position.x-=.29*close;
+      head.rotation.z+=.22*close;
+    }
+    if(cut==='friends')head.rotation.x+=.33*ease(since(1))+.12*bounce(since(2));
+  }
+  if(id==='ushiwaka'){
+    const happy=cut==='snack'?since(2):cut==='friends'?since(2):t;
+    const lift=cut==='snack'?ease(happy,.22):0;
+    const fish=body.getObjectByName('sardine');
+    fish.position.y=1.411+.53*lift;
+    fish.rotation.z=.09*sin(t*5)+.24*lift;
+    for(const w of wings)w.rotation.x-=.46*lift;
+    head.rotation.x+=cut==='friends'?-.24*ease(since(1)):.18*lift;
+    root.position.y+=.2*bounce(happy,.4)+.092*bounce(happy-.41,.26);
+    if(cut==='child')head.rotation.y+=.41*ease(since(2),.62);
+  }
+  if(cut==='couple'||cut==='reveal'){
+    const cue=cut==='reveal'?t+(id==='chie'?-.15:0):id==='chie'?since(1):t;
+    head.rotation.x+=.15*bounce(cue,.53);
+    root.position.y+=.087*bounce(cue,.38);
+  }
+  if(id==='shijo'&&cut==='ex')head.rotation.y-=.43*ease(since(2));
+  if(cut==='sideeye'){
+    const glare=ease(since(2),.19);
+    if(id==='chie'){
+      head.rotation.z+=.23*glare;
+      head.rotation.y+=.26*glare;
+      feet[1].rotation.x*=glare;
+    }else head.rotation.y-=.32*ease(since(1),.24);
+  }
+  if(id==='daisy'){
+    const solo=cut==='flutter',a=solo?since(3):t;
+    const open=solo?ease(since(2),.62):1;
+    const flap=solo?ease(a,.13)*(1-.82*ease(since(4),.54)):.73;
+    wings.forEach((w,i)=>{
+      w.rotation.z=(2*i-1)*(.30+1.26*open+.61*flap*sin(a*TAU*4.65+i*.16));
+    });
+    body.position.y+=.047*flap*sin(a*TAU*4.65-.8);
+    head.rotation.z+=solo?.22*ease(since(4)):.06*sin(t*5);
+  }
+  if(cut==='pillow'&&id==='kujo'){
+    const settle=ease(since(1),.82);
+    body.rotation.z=.084*settle;
+    root.position.y=mark.feetY*settle;
+    head.rotation.z=.13+.35*settle;
+    head.rotation.x=.19*settle;
+  }
+}
+const TAU=PI*2;
