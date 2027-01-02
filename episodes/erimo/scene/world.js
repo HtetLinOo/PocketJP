@@ -111,7 +111,7 @@ function fisherman(parent,jacket,hat){
     b.rotation.z=mode?1.30+.09*sin(t*4):.43;
     b.rotation.x=-.32;
     tool.visible=!!mode;net.visible=mode==='net';hoe.visible=mode==='hoe';
-    tool.rotation.z=-b.rotation.z+(net.visible?-.21:.11)+.09*sin(t*3);
+    tool.rotation.z=-b.rotation.z+(net.visible?-.215:-.18)+.09*sin(t*3);
     tool.rotation.x=.13;
   }};
 }
@@ -189,9 +189,9 @@ function terrain(scene){
     const a=k*2.39996,r=1.02+rand(k)*.95;
     egg(g,0x83e5e1,5.1*r*cos(a),-.795,6.5*r*sin(a),.38,.02,.063);
   }
-  return {g,update(id,u,t){
+  return {g,update(id,u,t,since){
     const cleared=id==='clear'?ease((u-.08)/.84):id==='cape'?0:1;
-    const restored=id==='grow'?ease((u-.1)/.89):0;
+    const restored=id==='grow'?ease((u-.04)/.76):0;
     const grass=1-cleared+restored;
     turf.scale.set(5.15*Math.sqrt(1-cleared+Math.min(1,restored*3)),1.52,6.42*Math.sqrt(1-cleared+Math.min(1,restored*3)));
     turf.visible=grass>.001;
@@ -202,7 +202,7 @@ function terrain(scene){
       crown.visible=id!=='grow';
       for(let k=1;k<4;k++)tree.children[k].visible=!crown.visible;
     });
-    fences.forEach(o=>{o.visible=id==='grow';o.scale.y=.82*ease(7*u)});
+    fences.forEach(o=>{o.visible=id==='grow';if(o.visible)o.scale.y=.82*ease(since(1)*2.8)});
     sea.position.y=-1.16+.028*sin(t*2);
     g.rotation.y=.27*sin(t*.52);
   }};
@@ -221,12 +221,14 @@ function undersea(scene){
     kelp.push(stem);
     rock(g,[0x546074,0x697273,0x444350][i%3],x,-3.86,z,.78,.53,.68);
   }
-  return {g,update(id,u,t){
-    const murk=id==='mud'?ease((u-.12)*1.49):1-ease(u*1.77);
+  return {g,update(id,u,t,since){
+    const murk=id==='mud'?ease(u*2.7):1-ease(1.65*u);
+    // Hold back the shoal through the narrator's pause before the return.
+    const away=id==='mud'?ease((since(1)-.9)/1.6):1-ease((since(2)+.3)/1.02);
     school.forEach(({g:f,tail},i)=>{
       const k=i===0?1.76:.37+rand(i)*.66;
       const x=i===0?-1.88+u*3.31:frac(.113*i+t*.087)*14-7;
-      f.position.set(x+(id==='mud'?11:-11)*ease(murk*1.47-rand(i+11)*.45),i===0?.81+sin(t*3)*.21:5.23*rand(i+92)-1.59+.32*sin(2*t+i),i===0?2.7:-3+3.9*rand(i+1));
+      f.position.set(x+(id==='mud'?15:-15)*ease(away*1.47-rand(i+11)*.45),i===0?.81+sin(t*3)*.21:5.23*rand(i+92)-1.59+.32*sin(2*t+i),i===0?2.7:-3+3.9*rand(i+1));
       f.scale.setScalar(k);
       f.rotation.y=.27*sin(t*5+i);f.rotation.z=.141*cos(t*2.6+i);
       tail.rotation.y=.71*sin(t*12+i);
@@ -272,16 +274,16 @@ function earth(scene){
     roots.push(root);
   }
   const sprout=plant(g,0,0,1.6);
-  return {g,update(id,u,t){
+  return {g,update(id,u,t,since){
     const germ=id==='roots'?ease((u-.04)*1.57):0;
-    const gust=id==='gust'?ease((u-.68)/.28):0;
+    const gust=id==='gust'?ease((since(3)-.06)/.94):0;
     const close=id==='cover'||id==='roots';
     roots.forEach((o,i)=>{
       o.visible=id==='roots'&&germ>.02;
       o.scale.set(germ,.001+germ*(1+.15*sin(i)),1);
     });
     sprout.visible=id==='gust';
-    sprout.scale.setScalar(1.65*ease((u-.32)*4));
+    if(sprout.visible)sprout.scale.setScalar(1.65*ease(since(2)*2.35));
     sprout.position.set(7*gust,2*gust+sin(PI*gust),1.6);
     sprout.rotation.z=-4.56*gust;
     grass.forEach((o,i)=>{
@@ -292,13 +294,13 @@ function earth(scene){
     wrack.forEach((o,i)=>{
       o.visible=close||id==='beach';
       const x=(i%9-4)*1.11,z=1.67-Math.floor(i/9)*.701;
-      const land=id==='cover'?ease((u-rand(i)*.21)*3.1):1;
+      const land=id==='cover'?ease((since(1)-rand(i)*.51)*.98):1;
       o.position.set(x,.19+7*(1-land)+.03*sin(i*4+t),z);
       o.rotation.y=.48*sin(i*7);
       o.scale.setScalar((.92-.7*germ)*(.8+.46*rand(i)));
     });
     seeds.forEach((o,i)=>{
-      const fly=id==='gust'?ease((u-.23*rand(i))/.30):0;
+      const fly=id==='gust'?ease((since(1)+.09-.20*rand(i))/.93):0;
       const fall=id==='sow'?ease((u-.6*rand(i))/.34):1;
       o.visible=id!=='beach' && germ<.84;
       o.position.set(close?(i%9-4)*1.11:-.45+(rand(i)-.5)*5.6*fall+11*fly,
@@ -325,40 +327,44 @@ export function makeWorld(reduced){
     frond.rotation.z=1.21*sin(i*5);
   }
   const item=plant(scene,0,0,0);
-  return (t,{id,u,dt})=>{
+  return (t,{id,u,dt,since})=>{
     const port=['net','bigger','spade','why','home'].includes(id);
     const field=['sow','gust','beach','cover','roots'].includes(id);
     const sub=id==='mud'||id==='return';
     const wide=!field&&!port&&!sub;
     const reveal=id==='home', big=id==='bigger',close=id==='cover'||id==='roots';
-    pier.visible=port;boat.visible=big&&u>.45;
+    const showBoat=big&&since(1)>=0;
+    const showHoe=id==='spade'&&since(2)>=0;
+    pier.visible=port;boat.visible=showBoat;
     soil.g.visible=field;water.g.visible=sub;land.g.visible=wide;
     main.g.visible=port||field&&!close;friend.g.visible=id==='sow'||id==='spade';
-    item.visible=id==='spade';hero.g.visible=reveal;pile.visible=id==='beach';
+    item.visible=showHoe;hero.g.visible=reveal;pile.visible=id==='beach'&&since(1)>=0;
+    if(showHoe)item.scale.setScalar(ease((since(2)-.48)*3));
+    if(pile.visible)pile.scale.setScalar(ease(since(1)*2));
     let aim=2.49,angle=.237,yaw=.119*sin(t*.95),zoom=1.18;
     if(wide){
       aim=.1;angle=.61+.10*cos(u*PI);zoom=.72+.083*sin(PI*u);
-      land.update(id,u,t);
+      land.update(id,u,t,since);
     }else if(sub){
       aim=.12;angle=.085;zoom=1+.11*u;
-      water.update(id,u,t);
+      water.update(id,u,t,since);
     }else{
-      if(field)soil.update(id,u,t);
+      if(field)soil.update(id,u,t,since);
       if(close){aim=.35;angle=id==='cover'?.48-.39*ease(u):.09-.087*ease(u);
         yaw=0;zoom=1.01+.19*sin(PI*u);
       }
-      const active=id==='net'||big&&u<.5;
-      const x=id==='spade'||id==='sow'?-1.54:id==='gust'?-1.65:big&&u>.46?-1.77:reveal?-.74:-.52;
+      const active=id==='net'||(big&&!showBoat);
+      const x=id==='spade'||id==='sow'?-1.54:id==='gust'?-1.65:big?-.52-1.25*ease(2.6*since(1)):reveal?-.74:-.52;
       main.g.position.set(x,0,id==='sow'||id==='gust'?-.52:0);
       main.g.rotation.y=.13*sin(t*2.3)+.21;
-      main.pose(t,active?'net':port?'hoe':null,id!=='net'&&id!=='why'&&!(id==='gust'&&u>.64),reveal||id==='gust'||id==='why'?1:id==='sow'?.5+.5*sin(t*5):0);
+      main.pose(t,active?'net':(showHoe||id==='why'||reveal)?'hoe':null,id!=='net'&&id!=='why'&&!(id==='gust'&&since(3)>=0),reveal||id==='gust'||id==='why'?1:id==='sow'?.5+.5*sin(t*5):0);
       friend.g.position.set(2.16,0,-1.18);
       friend.g.rotation.y=-.52;
       friend.g.scale.setScalar(.819);
       friend.pose(t,null,true,.50+.41*sin(6*t));
       boat.position.set(1.79,1.02+.09*sin(5*t),.62);
       boat.rotation.set(.05,.26,.09*sin(4*t));
-      boat.scale.setScalar(.96*ease((u-.45)*6));
+      if(showBoat)boat.scale.setScalar(.96*ease(since(1)*2.85));
       hero.g.position.set(1.89+.69*sin(dt*2),2.93+1.28*Math.abs(sin(3*dt)),1.01);
       hero.g.rotation.set(0,PI,.41*sin(dt*6));
       hero.tail.rotation.y=.64*sin(dt*13);

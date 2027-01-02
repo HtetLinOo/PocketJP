@@ -90,9 +90,9 @@ function drift(t,y){
   }
 }
 function surf(t,q){
-  const {id,u,dt}=q,sea=id==='mud'||id==='return';
+  const {id,u,dt,since}=q,sea=id==='mud'||id==='return';
   if(sea){
-    const f=id==='mud'?progress(u*1.52-.14):progress(1-1.9*u);
+    const f=id==='mud'?progress(u*2.7):progress(1-1.65*u);
     c.save();c.globalAlpha=f;
     c.fillStyle=ramp(0,40,0,1750,'#ed9f48cf','#a7572fb5','#774229a5');c.fillRect(0,0,1080,1920);
     for(let i=0;i<125;i++)dot((rand(i)*1120+50*t)%1120,(rand(i+13)*1950+119*t)%1950,rand(i+5)*8+2,'#ffba6266');
@@ -104,33 +104,33 @@ function surf(t,q){
     }
   }
   if(id==='wind'||id==='gust'||id==='cover'){
-    drift(t,id==='wind'?910:1035);
+    if(id==='wind'||(id==='gust'&&(since(1)>-.15&&since(2)<0||since(3)>0))||(id==='cover'&&since(2)>-.14))drift(t,id==='wind'?910:1035);
     if(id==='wind')for(let j=0;j<172;j++){
       const a=(t*.68+rand(j))%1;
       const x=241+963*a,y=840+275*rand(9+j)-sin(PI*a)*160+166*a;
       oval(x,y,6+rand(j+40)*37,4+rand(j+29)*17,'#b658287d');
     }
   }
-  if(id==='cape'||id==='grow'){
+  if(id==='cape'||(id==='grow'&&since(1)>=0&&since(3)<0)){
     at(540,351+9*cos(t*2),.92+.08*punch(dt),0,()=>{
       rect(-218,-60,436,120,60,'#103a4eeb',cream,5);
       st.drawText(id==='cape'?'北海道  ·  襟裳岬':'လေကာခြံ',0,0,{
         size:49,weight:700,color:white,family:id==='cape'?'"Yu Gothic","Noto Sans CJK JP",sans-serif':family,baseline:'middle',align:'center',maxWidth:380});
     });
   }
-  if(id==='wind'&&u>.42){
-    const v=progress((u-.42)*4);
+  if(id==='wind'&&since(2)>=0){
+    const v=progress(since(2)*1.15);
     line(198,520,198+675*v,520,'#ffffff',9);dot(198,520,17,orange);dot(198+675*v,520,17,orange);
-    label('10 km',540,398,114,'#ffdc54');
+    if(since(3)>=-.07)label('10 km',540,398,114,'#ffdc54');
   }
-  if(id==='why'||id==='gust'&&u>.71){
-    const a=id==='why'?dt:dt-4.26;
+  if(id==='why'||id==='gust'&&since(3)>=0){
+    const a=id==='why'?dt:since(3);
     at(796,465,Math.max(.01,punch(a)),.14*sin(6*a),()=>{
       dot(0,0,117,'#fffcdf','#182948',11);
       st.drawText(id==='why'?'?':'!',0,5,{size:174,family:'Arial,sans-serif',align:'center',baseline:'middle',weight:900,color:'#ed4927'});
     });
   }
-  if(id==='spade'||id==='home'){
+  if((id==='spade'&&since(2)>=0)||id==='home'){
     const x=id==='home'?850:555;
     for(let i=0;i<5;i++)at(x+143*cos(i*1.26),644+118*sin(i*1.26),.74+.27*sin(6*t+i),t*.37,()=>{
       draw('M0 -36 Q4 -4 26 0 Q4 4 0 36 Q-4 4 -26 0 Q-4 -4 0 -36 Z','#9d4c17',3,'#ffe67a');
@@ -144,12 +144,25 @@ st.start(t=>{
   backdrop(t,q);
   c.drawImage(world(t,q),0,0,1080,1920);
   surf(t,q);
-  if(q.frame<q.end-10||q.end!==duration*30){
+  function subtitle(){
     const elapsed=(q.frame-q.line[0])/30;
     c.fillStyle=ramp(0,1310,0,1660,'#061c3100','#061c315e','#061c3100');
     c.fillRect(0,1310,1080,350);
     const y=1465+19*hit(elapsed);
-    label(q.line[2],512,y,63,'#ffe053',846,'caption');
+    const words=q.line[2].split(' ');
+    c.font='700 57px '+family;
+    const width=s=>c.measureText(s).width;
+    let lines=[q.line[2]];
+    if(words.length>1&&width(lines[0])>843){
+      let best=Infinity;
+      for(let k=1;k<words.length;k++){
+        const pair=[words.slice(0,k).join(' '),words.slice(k).join(' ')];
+        const wide=Math.max(...pair.map(width));
+        if(wide<best){best=wide;lines=pair}
+      }
+    }
+    lines.forEach((txt,i)=>label(txt,512,y+94*(i-(lines.length-1)/2),
+      lines.length>1?57:63,'#ffe053',846,'caption'));
   }
   // A line of sea foam leads into the dive and back to the harbour.
   for(const k of cuts)if(['mud','sow','return','home'].includes(k.id)){
@@ -163,6 +176,7 @@ st.start(t=>{
       for(let i=0;i<13;i++)rect(i*95-65,y-1038+43*sin(i*.91+2*d),130,2076,64,'#32bfd1');
     }
   }
+  subtitle();
   c.restore();
 });
 </script>
