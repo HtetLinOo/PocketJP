@@ -1,4 +1,4 @@
-// Local, optional recording assistant. Never changes the checked-in silent master.
+// Local, optional recording assistant. For alternate takes only. Leaves the timed master unchanged.
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -24,6 +24,7 @@ if (!Number.isFinite(seconds) || seconds < 20) throw Error('Check the duration o
 
 const ep = JSON.parse(fs.readFileSync(path.join(here, 'episode.json')));
 ep.voice = candidates[0];
+delete ep.voiceTrimBefore;
 const frames = Math.ceil((seconds + 0.45) * ep.fps);
 ep.shots[0].frames = frames + ep.shots[0].outroFrames;
 const manual = process.argv.slice(2).map(Number);
@@ -64,6 +65,6 @@ fs.writeFileSync(marker,ignore);
 fs.cpSync(path.join(here,'scene'),path.join(out,'scene'),{recursive:true});
 fs.writeFileSync(path.join(out,'episode.json'),JSON.stringify(ep,null,2)+'\n');
 const clock = fs.readFileSync(path.join(here,'scene/timing.js'),'utf8');
-fs.writeFileSync(path.join(out,'scene/timing.js'),clock.replace('const cues = [...beats]', 'const cues = '+JSON.stringify(cues)));
+fs.writeFileSync(path.join(out,'scene/timing.js'),clock.replace('const cues = recorded', 'const cues = '+JSON.stringify(cues)));
 console.log(manual.length ? 'Manual' : 'Estimated', 'paragraph starts (seconds)',cues.slice(0,-1));
 console.log('Review all eight cues: npm run preview -- tokyo-station-vo');
